@@ -12,6 +12,7 @@ BY=/dev/block/by-name
 LOCK=$BASE/operation.lock
 WORK=
 die() { printf '%s\n' "$*" >&2; exit 1; }
+trace() { printf '[%s][%s] %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$PLATFORM" "$*"; }
 hash_file() { sha256sum "$1" | awk '{print $1}'; }
 slot() { case "$(getprop ro.boot.slot_suffix)" in _a) echo _a ;; _b) echo _b ;; *) die 'Cannot determine current slot' ;; esac; }
 platform_check() {
@@ -108,6 +109,7 @@ backup_file() (
   grep -F -x -q "absent|$target" "$BACKUP/journal" && return 0
   if [ -e "$target" ]; then
     name=$(printf '%s' "$target" | sha256sum | awk '{print $1}')
+    trace "Backup: $target -> $BACKUP/$name"
     cp "$target" "$BACKUP/$name"
     [ "$(hash_file "$target")" = "$(hash_file "$BACKUP/$name")" ] || die 'Backup verification failed'
     printf 'file|%s\n' "$target" >>"$BACKUP/journal"
@@ -126,6 +128,7 @@ put() (
   while [ -n "$parent" ] && [ "$parent" != / ]; do [ ! -L "$parent" ] || die 'Linked destination'; parent=${parent%/*}; done
   [ -f "$src" ] && [ ! -L "$dst" ] || die 'Invalid source or destination'
   if [ -f "$dst" ] && [ "$(hash_file "$src")" = "$(hash_file "$dst")" ]; then return 0; fi
+  trace "Deploy: $dst, source_sha256=$(hash_file "$src")"
   backup_file "$dst"
   mkdir -p "${dst%/*}"
   stage=$dst.manager-new-$$
@@ -134,12 +137,17 @@ put() (
   [ "$(hash_file "$src")" = "$(hash_file "$stage")" ] || die 'Staged file mismatch'
   mv -f "$stage" "$dst" && sync
   [ "$(hash_file "$src")" = "$(hash_file "$dst")" ] || die 'Installed file mismatch'
+  trace "File readback verified: $dst"
 )
 write_block() (
   src=$1 node=$2
   [ -b "$node" ] && [ -s "$src" ] || die 'Missing partition or image'
   size=$(stat -c %s "$src")
   [ "$size" -le "$(blockdev --getsize64 "$node")" ] || die 'Image exceeds partition size'
+  dd if="$node" of="$WORK/existing-prefix.img" bs=4096 count=$(( (size + 4095) / 4096 )) 2>/dev/null
+  head -c "$size" "$WORK/existing-prefix.img" >"$WORK/existing-image.img"
+  if cmp -s "$src" "$WORK/existing-image.img"; then printf 'Already current: %s\n' "$node"; return 0; fi
+  trace "Partition write: $node, bytes=$size, source_sha256=$(hash_file "$src")"
   backup_file "$node"
   old_ro=$(blockdev --getro "$node")
   case "$old_ro" in 0 | 1) ;; *) exit 1 ;; esac
@@ -157,6 +165,7 @@ write_block() (
     dd if="$BACKUP/$restore" of="$node" bs=4M conv=notrunc,fsync || die 'Readback and restore both failed; backup retained'
     die 'Readback failed and partition restored'
   fi
+  trace "Partition readback verified: $node"
 )
 menu_mount() {
   [ "$PLATFORM" = hawi ] || return 0
@@ -212,14 +221,55 @@ config_unmount() {
 patch_loader() {
   input=$1 output=$2 owner=${3:-0}
   case "$owner" in '' | *[!0-9]*) die 'Invalid owner' ;; esac
+  trace "Loader input: $input, bytes=$(stat -c %s "$input"), sha256=$(hash_file "$input")"
   mkdir "$WORK/extract"
   "$BINDIR/extractfv" -o "$WORK/extract" -v "$input"
+  trace "Extracted LinuxLoader.efi: bytes=$(stat -c %s "$WORK/extract/LinuxLoader.efi"), sha256=$(hash_file "$WORK/extract/LinuxLoader.efi")"
   "$BINDIR/patch_abl" "$WORK/extract/LinuxLoader.efi" "$WORK/patched.efi"
   [ -s "$WORK/patched.efi" ] || die 'No patched loader was produced'
+  trace "Patched boot.efi: bytes=$(stat -c %s "$WORK/patched.efi"), sha256=$(hash_file "$WORK/patched.efi")"
   cp "$WORK/patched.efi" "$output"
   chown "$owner:$owner" "$output"
   chmod 0600 "$output"
 }
+inspect() {
+  printf 'model=%s\nsoc=%s\nfirmware=%s\nslot=%s\n' "$(getprop ro.product.model)" "$(getprop ro.soc.model)" "$(getprop ro.build.version.incremental)" "$(slot)"
+  for name in boot.efi boot_backup.efi settings.fat MENU.ID; do
+    if [ -s "$DEST/$name" ]; then printf '%s=1\n' "$name"; else printf '%s=0\n' "$name"; fi
+  done
+  if [ "$PLATFORM" = hawi ]; then
+    if [ -s /mnt/vendor/qmcs/EFI/Boot/bds.efi ] || [ -s /mnt/vendor/qmcs/EFI/Boot/BootMenu.efi ]; then printf 'menu=1\n'; else printf 'menu=0\n'; fi
+    "$BINDIR/hawi_ta" --menu-path "$BY/uefisecapp$(slot)" 2>/dev/null | sed 's/^/entry=/' || true
+  else
+    if [ "$(dd if="$BY/efisp" bs=2 count=1 2>/dev/null)" = MZ ]; then printf 'menu=1\n'; else printf 'menu=0\n'; fi
+  fi
+  printf 'backup=%s\n' "$(ls -td "$BASE"/backups/* 2>/dev/null | head -n 1)"
+}
+patch_partitions() (
+  first=$1 vendor=$2 target=${3:-$(slot)} preview=${4:-0}
+  case "$first:$vendor:$preview" in 1:0:0 | 0:1:0 | 1:1:0 | 1:0:1 | 0:1:1 | 1:1:1) ;; *) die 'Invalid patch options' ;; esac
+  case "$target" in _a | _b) ;; *) die 'Invalid target slot' ;; esac
+  trace "Partition patches: target=$target, first-stage=$first, vendor_boot=$vendor, preview=$preview"
+  for name in init_boot vendor_boot; do
+    case "$name:$first:$vendor" in init_boot:0:* | vendor_boot:*:0) continue ;; esac
+    node=$BY/$name$target
+    [ -b "$node" ] || die "Missing $name$target partition"
+    dd if="$node" of="$WORK/$name.img" bs=4M
+    before=$(hash_file "$node")
+    [ "$before" = "$(hash_file "$WORK/$name.img")" ] || die 'Partition changed during preparation'
+    case "$name" in init_boot) action=patch_first_stage ;; vendor_boot) action=patch_vendor ;; esac
+    "$BINDIR/patch_tools" "$action" "$WORK/$name.img" "$WORK/$name-patched.img"
+    [ "$before" = "$(hash_file "$node")" ] || die 'Partition changed during patching'
+    if [ "$preview" = 1 ]; then
+      mkdir -p "$BASE/preview/$PLATFORM"
+      cp "$WORK/$name-patched.img" "$BASE/preview/$PLATFORM/$name$target.img"
+      printf 'Preview: %s\n' "$BASE/preview/$PLATFORM/$name$target.img"
+    else
+      write_block "$WORK/$name-patched.img" "$node"
+      printf 'Patched and verified: %s%s\n' "$name" "$target"
+    fi
+  done
+)
 prepare_entry() {
   if [ ! -s "$DEST/MENU.ID" ]; then
     cat /proc/sys/kernel/random/uuid >"$WORK/MENU.ID"
@@ -227,9 +277,25 @@ prepare_entry() {
   fi
   [ "$PLATFORM" = hawi ] || return 0
   menu_mount
+  [ -s /mnt/vendor/qmcs/EFI/Boot/bds.efi ] || die 'Install the boot menu before patching the entry'
   current=$(slot)
+  trace "Patching UefiSecApp: target=$current, sha256=$(hash_file "$BY/uefisecapp$current")"
   "$BINDIR/hawi_ta" "$BY/uefisecapp$current" "$WORK/uefisecapp.img"
   write_block "$WORK/uefisecapp.img" "$BY/uefisecapp$current"
+}
+remove_obsolete() {
+  for file in "$DEST/secure_fastboot.efi" "$DEST/.ota-hawi_a" "$DEST/.ota-hawi_b"; do
+    [ -e "$file" ] || continue
+    backup_file "$file"
+    rm -f "$file"
+  done
+  if [ "$PLATFORM" = hawi ]; then
+    for file in "$DEST/DRIVER.LIST" "$DEST/MemPatchDrv.efi" /mnt/vendor/qmcs/EFI/Boot/DRIVER.LIST /mnt/vendor/qmcs/EFI/Boot/MemPatchDrv.efi; do
+      [ -e "$file" ] || continue
+      backup_file "$file"
+      rm -f "$file"
+    done
+  fi
 }
 update_components() {
   if [ "$PLATFORM" = hawi ]; then
@@ -245,7 +311,7 @@ update_components() {
   fi
   staged=${EFI_MANAGER_COMPONENTS:-$ROOT}
   for name in RebootTools BLTools ArbTools; do put "$staged/efisp/tools/$name.efi" "$DEST/tools/$name.efi"; done
-  put "$staged/secure_fastboot.efi" "$DEST/secure_fastboot.efi"
+  remove_obsolete
   if [ ! -s "$DEST/MENU.ID" ]; then
     cat /proc/sys/kernel/random/uuid >"$WORK/MENU.ID"
     put "$WORK/MENU.ID" "$DEST/MENU.ID"
@@ -255,6 +321,7 @@ update_components() {
 }
 components_match() {
   if [ "$PLATFORM" = hawi ]; then
+    menu_mount
     cmp -s "$ROOT/BDS.efi" /mnt/vendor/qmcs/EFI/Boot/bds.efi
   else
     size=$(stat -c %s "$ROOT/BDS.efi")
@@ -325,6 +392,7 @@ ota_install() {
       write_block "$WORK/current-abl.img" "$BY/abl$target"
     fi
   fi
+  if [ "${3:-0}:${4:-0}" != 0:0 ]; then patch_partitions "${3:-0}" "${4:-0}" "$target"; fi
   backup_file "$marker"
   printf '%s\n' "$input_hash" >"$marker"
   sync
@@ -332,6 +400,7 @@ ota_install() {
 [ "$(id -u)" = 0 ] || die 'Root permission is required'
 platform_check
 if [ "${1:-}" = platform-check ]; then printf '%s\n' "$PLATFORM"; exit 0; fi
+if [ "${1:-}" = inspect ]; then inspect; exit 0; fi
 if [ "${1:-}" = session ]; then
   SESSION=1
   acquire
@@ -384,16 +453,7 @@ case "$command" in
     sync
     ;;
   put) put "$1" "$2" ;;
-  patch-partitions)
-    case "$1:$2" in 1:0 | 0:1 | 1:1) ;; *) die 'No partition selected' ;; esac
-    current=$(slot)
-    [ "$1" != 1 ] || backup_file "$BY/init_boot$current"
-    [ "$2" != 1 ] || backup_file "$BY/vendor_boot$current"
-    sh "$BINDIR/bl_flasher.sh" patch "first_stage=$1,vendor_boot=$2"
-    state=$(cat "$ROOT/tmp/state")
-    cat "$ROOT/tmp/flash.log"
-    [ "$state" = success ] || die 'Partition patch failed'
-    ;;
+  patch-partitions) patch_partitions "$@" ;;
   *) die 'Unknown operation' ;;
 esac
 

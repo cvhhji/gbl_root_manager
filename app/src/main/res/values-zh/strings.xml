@@ -1,24 +1,22 @@
 <resources>
-    <string name="app_name">EFI Manager</string>
-
+    <string name="app_name">GBL Manager</string>
 
     <string name="checking">检查中…</string>
-    <string name="need_root">需要 root 权限：请在 Magisk / KernelSU / APatch 中为 EFI 启动管理器授予 su 权限，然后重新打开本应用。</string>
+    <string name="need_root">请在 root 管理器中授予本应用权限，再点击重新检查。</string>
     <string name="ready_initialized">就绪（已初始化）</string>
     <string name="busy_save">保存中…</string>
     <string name="busy_download">正在获取匹配的旧版 ABL…</string>
     <string name="busy_repo">未找到匹配且校验通过的旧版 ABL</string>
 
-
     <string name="confirm_model_title">确认机型与文件</string>
     <string name="confirm_model_body">请选择支持 efisp 且与本机匹配的旧版 ABL。刷入不兼容的 ABL 可能导致设备无法启动。</string>
     <string name="confirm_pick">我确认，选择文件</string>
 
-
-
     <string name="sys_efi_bds">BDS 核心</string>
-    <string name="sys_efi_wrapper">安全 fastboot EFI</string>
     <string name="sys_efi_entries">系统启动项</string>
+    <string name="sys_efi_reboot">重启工具</string>
+    <string name="sys_efi_bl">BL 工具</string>
+    <string name="sys_efi_arb">ARB 工具</string>
     <string name="sys_update_title">系统组件更新</string>
     <string name="sys_update_msg">以下组件与内置版本不一致：%1$s。现在更新 BDS 核心、附加 EFI 和系统启动项？</string>
     <string name="sys_update_btn">更新</string>
@@ -28,7 +26,6 @@
     <string name="msg_sys_efi_present">%1$s 已存在</string>
     <string name="err_sys_efi_asset">App 资源缺少 %1$s</string>
     <string name="log_sys_update">系统组件待更新：%1$s</string>
-
 
     <string name="deploy_title">部署</string>
     <string name="deploy_settings_hint">根据识别的平台安装或更新启动组件，保留已有配置。</string>
@@ -51,7 +48,7 @@
     <string name="deploy_slot_vuln">当前槽 ABL 含 efisp 漏洞，无需刷写 ABL</string>
     <string name="deploy_slot_clean">当前槽 ABL 无 efisp 漏洞，请提供含漏洞 ABL</string>
     <string name="deploy_vuln_disabled_hint">已禁用：当前槽 ABL 已含 efisp 漏洞。</string>
-    <string name="deploy_partition_hint">“从分区获取”仅在干净系统（efisp 无 BDS 镜像）可用。</string>
+    <string name="deploy_partition_hint">当前分区可能是降级后的 ABL，生成新加载器时请选择当前系统的官方镜像。</string>
     <string name="deploy_install">安装</string>
     <string name="deploy_busy">正在部署…</string>
     <string name="deploy_reboot_hint">请重启设备使部署生效。</string>
@@ -69,8 +66,7 @@
     <string name="logs_clear">清空</string>
     <string name="logs_empty">暂无日志</string>
 
-
-    <string name="btn_save">保存并 sync</string>
+    <string name="btn_save">保存启动项</string>
     <string name="hint_drag">拖动 ⠿ 排序，点按条目编辑</string>
     <string name="entry_system">系统项</string>
     <string name="staged_pending">待复制（保存时生效）</string>
@@ -82,7 +78,6 @@
     <string name="msg_removed_kept">已删除启动项（保留文件）</string>
     <string name="msg_system_protected">系统项不可删除或重命名</string>
     <string name="msg_staged">已暂存（保存时生效）</string>
-
 
     <string name="add_title">新建启动项</string>
     <string name="edit_title">编辑启动项</string>
@@ -97,13 +92,11 @@
     <string name="err_not_efi">文件名必须以 .efi 结尾</string>
     <string name="err_name_chars">文件名只能包含英文字母、点和下划线</string>
 
-
     <string name="ota_title">OTA 后操作</string>
-    <string name="ota_body">请在 OTA 安装完成后、重启前执行。将重新补丁 OTA 写入的 ABL 生成新 boot.efi（旧文件保留为 boot_backup.efi 并追加到启动项末尾），重新刷入 BDS，并把当前槽旧 BL 的 ABL 复制到目标槽，使下次启动保留旧 bootloader。重复执行会被拒绝。</string>
+    <string name="ota_body">请在 OTA 安装完成后、重启前执行。修补另一槽系统加载器并更新 boot.efi、菜单和已选择的 first-stage/vendor_boot 补丁。Canoe 保留可用 ABL 入口，Hawi 修补目标槽 UefiSecApp，已有文件会备份。</string>
     <string name="ota_run">执行 OTA 后刷写</string>
     <string name="ota_busy">正在执行 OTA 后刷写…</string>
     <string name="ota_btn">OTA 后操作</string>
-
 
     <string name="err_container_not_aligned">容器长度不是整扇区：%1$d</string>
     <string name="msg_container_formatted">容器已格式化（%1$d MiB，FAT）</string>
@@ -126,7 +119,6 @@
     <string name="msg_ota_skip_copy">目标槽 ABL 带 efisp 漏洞，已跳过槽位复制；boot.efi/BDS 已更新</string>
     <string name="msg_ota_done">完成：已补丁目标槽 ABL 并将旧 BL 复制到 %1$s</string>
 
-
     <string name="log_asset_missing">警告：assets 缺少 %1$s（运行 refresh_assets.sh 补齐）</string>
     <string name="log_root_ok">root 可用</string>
     <string name="log_container_bytes">容器 = %1$d 字节</string>
@@ -137,7 +129,6 @@
     <string name="log_marker_unreadable">初始化标记存在但 ENTRIES.CFG 不可读</string>
     <string name="err_efisp_bounds">无法读取 efisp 分区边界（sysfs）</string>
     <string name="err_copy_failed">复制 %1$s 失败：%2$s</string>
-
 
     <string name="settings">设置</string>
     <string name="sb_state_title">安全启动（BOOT_CERTS）</string>
@@ -171,46 +162,97 @@
     <string name="err_sb_aborted">签名失败，证书未写入</string>
     <string name="log_sb_signed">已签名：%1$s</string>
     <string name="msg_cert_written">BOOT_CERTS 证书已写入</string>
-
-
-    <string name="sf_title">安全 fastboot</string>
-    <string name="sf_settings_hint">配对允许解锁 fastboot 的电脑。配对证书由 BDS 在开机时读取。</string>
-    <string name="sf_open">管理已配对的电脑</string>
-    <string name="sf_paired_title">已配对的电脑</string>
-    <string name="sf_empty">尚未配对任何电脑</string>
-    <string name="sf_pair_btn">配对电脑</string>
-    <string name="sf_delete">移除</string>
-    <string name="sf_fingerprint">SHA-256 %1$s…</string>
-    <string name="sf_reboot_hint">AUTH_CERTS 由 BDS 在开机时加载：新增或删除证书都在下次开机生效。存在证书时设备以锁定模式启动，fastboot 需要授权才能解锁。</string>
-    <string name="msg_auth_cert_written">AUTH_CERTS 证书已写入</string>
-    <string name="msg_auth_cert_removed">AUTH_CERTS 证书已移除（下次开机生效）</string>
-    <string name="log_paired">已配对：%1$s</string>
-    <string name="pair_title">配对电脑</string>
-    <string name="pair_run_hint">在电脑上运行以下命令，然后输入下面的配对码：</string>
-    <string name="pair_code_label">配对码</string>
-    <string name="pair_waiting">等待电脑连接…</string>
-    <string name="pair_connected">电脑已连接，正在校验证书…</string>
-    <string name="pair_success">配对成功：%1$s</string>
-    <string name="pair_failed">配对失败：%1$s</string>
-    <string name="pair_done">完成</string>
-    <string name="pair_no_ip">未找到 Wi-Fi 地址，请先把手机连接到网络</string>
-    <string name="pair_err_protocol">消息格式错误</string>
-    <string name="pair_err_code">配对码错误</string>
-    <string name="pair_err_cert">证书无效</string>
-    <string name="pair_err_key">密钥类型不支持</string>
-    <string name="pair_err_sig">挑战签名验证失败</string>
-    <string name="pair_err_store">证书写入失败</string>
     <string name="btn_back">返回</string>
-
 
     <string name="log_title">日志</string>
     <string name="unsupported_platform">不支持的芯片平台</string>
     <string name="payload_invalid">组件校验失败</string>
-    <string name="patch_title">修补当前槽位</string>
+    <string name="patch_title">修补所选分区</string>
     <string name="patch_confirm">备份并修补当前槽位中选中的组件？</string>
     <string name="patch_first_stage">first-stage（init_boot）</string>
     <string name="patch_vendor_boot">vendor_boot</string>
     <string name="patch_done">修补与读回校验完成</string>
     <string name="stock_source_title">确认原版加载器</string>
     <string name="stock_source_body">当前槽位可能是此前替换的旧版 ABL。仅在它确实是当前系统的官方原版镜像时继续，否则请选择官方镜像文件。</string>
+    <string name="tab_manage">管理</string>
+    <string name="tab_entries">启动项</string>
+    <string name="refresh_status">刷新状态</string>
+    <string name="platform_pending">等待设备授权</string>
+    <string name="device_model">设备</string>
+    <string name="chip_and_slot">芯片与当前槽位</string>
+    <string name="retry_root">重新检查权限</string>
+    <string name="installed_components">组件状态</string>
+    <string name="file_present">已存在</string>
+    <string name="not_installed">未安装</string>
+    <string name="menu_config">菜单配置</string>
+    <string name="full_install_title">安装与修补</string>
+    <string name="install_path_hawi">android_esp → boot.efi，UefiSecApp → qmcs 菜单，工具与配置 → efisp。</string>
+    <string name="install_path_canoe">当前系统加载器 → boot.efi，BDS → raw efisp，工具与配置 → persist/efisp。</string>
+    <string name="read_partition">读取当前分区</string>
+    <string name="import_image">导入官方镜像</string>
+    <string name="import_abl">选择旧版 ABL</string>
+    <string name="more_sources">更多加载器来源</string>
+    <string name="keep_loader_hint">用于保留或导入已完成修补的加载器</string>
+    <string name="installed_loader">已安装的 boot.efi</string>
+    <string name="first_stage_hint">兼容官方与 root 修补后的 init_boot</string>
+    <string name="vendor_hint">修补恢复加载列表与启动参数</string>
+    <string name="full_install_run">安装或更新整套组件</string>
+    <string name="maintenance_title">后续管理</string>
+    <string name="components_title">更新菜单与工具</string>
+    <string name="components_hawi">更新 qmcs 中的 BDS 和 efisp 工具</string>
+    <string name="components_canoe">更新 raw efisp 中的 BDS 和启动工具</string>
+    <string name="ota_short">系统 OTA 完成后、重启之前执行</string>
+    <string name="entry_short">重新修补当前槽位的 UefiSecApp</string>
+    <string name="partition_tools">单独修补分区</string>
+    <string name="current_slot">当前槽 %1$s</string>
+    <string name="other_slot">另一槽</string>
+    <string name="patch_selection_shared">使用上方 first-stage 与 vendor_boot 选项。</string>
+    <string name="preview_only">只生成镜像</string>
+    <string name="preview_hint">结果保存到 /data/adb/efi-manager/preview，不刷写分区</string>
+    <string name="generate_images">生成修补镜像</string>
+    <string name="preview_done">修补镜像已生成，详见日志中的输出路径</string>
+    <string name="preview_confirm">读取 %1$s 槽位并生成修补镜像？</string>
+    <string name="patch_target_confirm">备份并修补 %1$s 槽位所选分区，完成后读回校验。</string>
+    <string name="operation_progress">本次执行</string>
+    <string name="view_patch_log">查看完整修补日志</string>
+    <string name="latest_backup">最近备份：%1$s</string>
+    <string name="appearance_title">外观</string>
+    <string name="theme_system">跟随系统</string>
+    <string name="theme_light">浅色</string>
+    <string name="theme_dark">深色</string>
+    <string name="accent_blue">原生蓝</string>
+    <string name="accent_green">翡翠青</string>
+    <string name="accent_violet">极光紫</string>
+    <string name="accent_amber">琥珀金</string>
+    <string name="about_app">关于应用</string>
+    <string name="app_version">版本</string>
+    <string name="fixed_signature">正式包使用固定签名身份</string>
+    <string name="platform_session_hint">本次会话沿用首次识别的平台，手动退出后重新识别。</string>
+    <string name="exit_app">退出应用</string>
+    <string name="export_log">导出日志</string>
+    <string name="export_failed">无法导出日志</string>
+    <string name="export_done">日志已导出</string>
+    <string name="management_ready">设备已就绪，可安装、修补或管理组件</string>
+    <string name="session_platform">本次管理平台：%1$s，当前槽：%2$s</string>
+    <string name="full_install_confirm">目标为当前槽 %1$s。启动组件：%2$s。附加修补：%3$s。将备份改动内容并读回校验，已有菜单配置会保留。</string>
+    <string name="none_selected">未选择</string>
+    <string name="stage_first">修补 first-stage</string>
+    <string name="stage_vendor">修补 vendor_boot</string>
+    <string name="stage_qmcs">更新 qmcs 菜单与工具</string>
+    <string name="stage_bds">刷入 BDS 并更新工具</string>
+    <string name="stage_loader">部署 boot.efi</string>
+    <string name="stage_config">同步菜单配置</string>
+    <string name="stage_entry">修补 UefiSecApp 入口</string>
+    <string name="stage_abl">刷入匹配的旧版 ABL</string>
+    <string name="entry_done">UefiSecApp 入口已修补并校验</string>
+    <string name="entry_confirm">备份并修补当前槽 UefiSecApp，使其加载已安装的 qmcs 菜单。</string>
+    <string name="components_confirm">更新菜单和附带工具，保留 boot.efi、已有启动项和配置。</string>
+    <string name="msg_qmcs_updated">qmcs 菜单与 efisp 工具已更新</string>
+    <string name="rollback_done">操作未完成，改动已恢复，备份已保留</string>
+    <string name="rollback_failed">恢复未完成，请保留备份并查看完整日志</string>
+    <string name="operation_committed">操作完成，改动已提交，备份已保留</string>
+    <string name="entries_import_hint">可直接导入现有模块的启动项，也可以先在管理页安装组件。</string>
+    <string name="entries_import">导入已有启动项</string>
+    <string name="entries_import_done">已有启动项已导入</string>
+    <string name="fresh_canoe_done">首次安装完成。请按模块原有流程进入 Recovery 格式化数据，再恢复 root 后使用本应用完成管理；应用不会自动格式化。</string>
 </resources>

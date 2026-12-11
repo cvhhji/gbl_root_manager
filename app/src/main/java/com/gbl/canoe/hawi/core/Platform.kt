@@ -1,6 +1,6 @@
-package com.zaomi.efimanager.core
+package com.gbl.canoe.hawi.core
 
-import com.zaomi.efimanager.root.RootShell
+import com.gbl.canoe.hawi.root.RootShell
 
 enum class Platform(val id: String, val repo: String) {
     CANOE("canoe", "gbl_root_canoe"), HAWI("hawi", "gbl_root_hawi");

@@ -1,4 +1,4 @@
-package com.zaomi.efimanager.core
+package com.gbl.canoe.hawi.core
 
 import android.app.Activity
 import android.hardware.biometrics.BiometricManager
@@ -168,9 +168,9 @@ object HardwareKey {
 
             val prompt = BiometricPrompt.Builder(activity)
                 .setTitle(activity.getString(
-                    com.zaomi.efimanager.R.string.sb_prompt_title))
+                    com.gbl.canoe.hawi.R.string.sb_prompt_title))
                 .setSubtitle(activity.getString(
-                    com.zaomi.efimanager.R.string.sb_prompt_subtitle))
+                    com.gbl.canoe.hawi.R.string.sb_prompt_subtitle))
                 .setAllowedAuthenticators(
                     BiometricManager.Authenticators.BIOMETRIC_STRONG)
                 .build()

@@ -1,8 +1,8 @@
-package com.zaomi.efimanager.core
+package com.gbl.canoe.hawi.core
 
 import android.content.res.Resources
-import com.zaomi.efimanager.R
-import com.zaomi.efimanager.root.RootShell
+import com.gbl.canoe.hawi.R
+import com.gbl.canoe.hawi.root.RootShell
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -33,10 +33,7 @@ class Device(private val shell: RootShell, private val nativeDir: File,
         const val INIT_MARKER = "$MNT/CONFIG/INITIALIZED"
         const val INIT_MARKER_VALUE = "zaomi-efi-manager-v1"
         const val BOOT_CERT = "$MNT/BOOT_CERTS/BOOT.CER"
-        const val AUTH_DIR = "$MNT/AUTH_CERTS"
 
-        const val WRAPPER_NAME = "secure_fastboot.efi"
-        const val WRAPPER_PATH = "\\efisp\\secure_fastboot.efi"
         const val BOOT_PATH = "\\efisp\\boot.efi"
         const val BOOT_BACKUP_PATH = "\\efisp\\boot_backup.efi"
     }
@@ -79,8 +76,8 @@ class Device(private val shell: RootShell, private val nativeDir: File,
         if (r.ok && out.length() > 0 && hash != null) out to hash else null
     }
 
-    suspend fun commitOta(file: File, hash: String): Step = withContext(Dispatchers.IO) {
-        val r = shell.run("sh ${q("$runtimeDir/app_backend.sh")} ota-install ${q(file.absolutePath)} ${q(hash)}")
+    suspend fun commitOta(file: File, hash: String, firstStage: Boolean, vendorBoot: Boolean): Step = withContext(Dispatchers.IO) {
+        val r = shell.run("sh ${q("$runtimeDir/app_backend.sh")} ota-install ${q(file.absolutePath)} ${q(hash)} ${if (firstStage) 1 else 0} ${if (vendorBoot) 1 else 0}")
         Step(r.ok, if (r.ok) s(R.string.msg_ota_done, platform.repo) else r.err, r.out)
     }
 
@@ -185,7 +182,6 @@ class Device(private val shell: RootShell, private val nativeDir: File,
 
     suspend fun unmountContainer(): Unit = withContext(Dispatchers.IO) {
         shell.run("sh ${q("$runtimeDir/app_backend.sh")} config-unmount")
-        Unit
     }
 
 
@@ -234,32 +230,6 @@ class Device(private val shell: RootShell, private val nativeDir: File,
     }
 
 
-    suspend fun listAuthCertFiles(): List<String> = withContext(Dispatchers.IO) {
-        val r = shell.run("ls -1 ${q(AUTH_DIR)} 2>/dev/null")
-        if (r.ok) r.out.lines().filter { it.isNotBlank() } else emptyList()
-    }
-
-
-    suspend fun readAuthCert(name: String, into: File): File? =
-        readRootFile("$AUTH_DIR/$name", into)
-
-
-    suspend fun installAuthCert(der: ByteArray, name: String): Step =
-        withContext(Dispatchers.IO) {
-            val tmp = File(nativeDir, "AUTH.CER")
-            tmp.writeBytes(der)
-            val r = shell.run(
-                "sh ${q("$runtimeDir/app_backend.sh")} put ${q(tmp.absolutePath)} ${q("$AUTH_DIR/$name")}")
-            tmp.delete()
-            Step(r.ok, if (r.ok) s(R.string.msg_auth_cert_written) else r.err)
-        }
-
-    suspend fun deleteAuthCert(name: String): Step = withContext(Dispatchers.IO) {
-        val r = sh("sh ${q("$runtimeDir/app_backend.sh")} remove ${q("$AUTH_DIR/$name")}")
-        Step(r.ok, if (r.ok) s(R.string.msg_auth_cert_removed) else r.err)
-    }
-
-
     suspend fun listEfispEfiFiles(): List<String> = withContext(Dispatchers.IO) {
         val r = shell.run("find $EFISP_DIR -iname '*.efi' 2>/dev/null | sort")
         if (r.ok) r.out.lines().filter { it.isNotBlank() } else emptyList()
@@ -304,7 +274,7 @@ class Device(private val shell: RootShell, private val nativeDir: File,
                 val name = line.substring(0, colon).removePrefix("%").removePrefix("$")
                 val target = line.substring(colon + 1).trim().replace('\\', '/')
                 if (target.split('/').any { it == ".." || it == "." } || ':' in target) continue
-                val absolute = if (target.startsWith('/')) "$PERSIST_MNT$target" else path.substringBeforeLast('/') + "/" + target
+                val absolute = if (target.startsWith('/')) "$PERSIST_MNT$target" else "$EFISP_DIR/$target"
                 val title = if (prefix.isBlank()) name else "$prefix\\$name"
                 if (submenu) importFile(absolute, title, depth + 1)
                 else if (absolute.startsWith("$EFISP_DIR/")) {
@@ -341,18 +311,21 @@ class Device(private val shell: RootShell, private val nativeDir: File,
             if (!mount.ok) return mount
         }
         val entry = initialEntry() ?: return Step(false, s(R.string.err_no_persist_addr))
-        if (readEntries().isNullOrEmpty()) {
-            val legacy = legacyEntries()
-            val written = writeEntries(if (legacy.isEmpty()) listOf(entry) else legacy)
-            if (!written.ok) return written
+        val existing = readEntries().orEmpty().mapNotNull { BootEntry.parse(it)?.toLine() }.toMutableList()
+        for (line in legacyEntries()) {
+            val candidate = BootEntry.parse(line) ?: continue
+            if (existing.none { BootEntry.parse(it)?.targets(candidate.path) == true }) existing.add(line)
         }
+        if (existing.isEmpty()) existing.add(entry)
+        val written = writeEntries(existing)
+        if (!written.ok) return written
         return markInitialized()
     }
 
 
     suspend fun flashBds(bds: File): Step = withContext(Dispatchers.IO) {
         val r = shell.run("sh ${q("$runtimeDir/app_backend.sh")} update-components")
-        Step(r.ok, if (r.ok) s(R.string.msg_bds_flashed) else r.err, r.out)
+        Step(r.ok, if (r.ok) s(if (platform == Platform.HAWI) R.string.msg_qmcs_updated else R.string.msg_bds_flashed) else r.err, r.out + r.err)
     }
 
 
@@ -393,7 +366,7 @@ class Device(private val shell: RootShell, private val nativeDir: File,
 
     suspend fun installBootEfi(patched: File): Step = withContext(Dispatchers.IO) {
         val r = shell.run("sh ${q("$runtimeDir/app_backend.sh")} install-loader ${q(patched.absolutePath)}")
-        Step(r.ok, if (r.ok) s(R.string.msg_boot_efi_written) else r.err, r.out)
+        Step(r.ok, if (r.ok) s(R.string.msg_boot_efi_written) else r.err, r.out + r.err)
     }
 
 
@@ -440,11 +413,17 @@ class Device(private val shell: RootShell, private val nativeDir: File,
 
     suspend fun prepareEntry(): Step = withContext(Dispatchers.IO) {
         val r = shell.run("sh ${q("$runtimeDir/app_backend.sh")} prepare-entry")
-        Step(r.ok, if (r.ok) platform.repo else r.err, r.out)
+        Step(r.ok, if (r.ok) s(R.string.entry_done) else r.err, r.out + r.err)
     }
 
-    suspend fun patchPartitions(firstStage: Boolean, vendorBoot: Boolean): Step = withContext(Dispatchers.IO) {
-        val r = shell.run("sh ${q("$runtimeDir/app_backend.sh")} patch-partitions ${if (firstStage) 1 else 0} ${if (vendorBoot) 1 else 0}")
-        Step(r.ok, if (r.ok) s(R.string.patch_done) else r.err, r.out)
+    suspend fun patchPartitions(firstStage: Boolean, vendorBoot: Boolean, target: String, preview: Boolean = false): Step = withContext(Dispatchers.IO) {
+        val r = shell.run("sh ${q("$runtimeDir/app_backend.sh")} patch-partitions ${if (firstStage) 1 else 0} ${if (vendorBoot) 1 else 0} ${q(target)} ${if (preview) 1 else 0}")
+        Step(r.ok, if (r.ok) s(if (preview) R.string.preview_done else R.string.patch_done) else r.err, r.out + r.err)
     }
+    suspend fun inspect(): Map<String, String> = withContext(Dispatchers.IO) {
+        val result = shell.run("sh ${q("$runtimeDir/app_backend.sh")} inspect")
+        check(result.ok) { result.err }
+        result.out.lineSequence().filter { '=' in it }.associate { it.substringBefore('=') to it.substringAfter('=') }
+    }
+
 }

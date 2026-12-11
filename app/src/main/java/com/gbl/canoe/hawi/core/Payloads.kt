@@ -1,7 +1,7 @@
-package com.zaomi.efimanager.core
+package com.gbl.canoe.hawi.core
 
 import android.app.Application
-import com.zaomi.efimanager.root.RootShell
+import com.gbl.canoe.hawi.root.RootShell
 import org.json.JSONObject
 import java.io.File
 import java.security.MessageDigest
@@ -29,7 +29,7 @@ object Payloads {
             sums.append(actual).append("  ").append(name).append('\n')
             if (name == "BDS.efi" || name.endsWith(".efi")) {
                 File(cache, "components/$name").apply { parentFile!!.mkdirs(); writeBytes(data) }
-                if (name in listOf("BDS.efi", "secure_fastboot.efi")) File(cache, name).writeBytes(data)
+                if (name == "BDS.efi") File(cache, name).writeBytes(data)
             }
         }
         File(stage, "SHA256SUMS").writeText(sums.toString())

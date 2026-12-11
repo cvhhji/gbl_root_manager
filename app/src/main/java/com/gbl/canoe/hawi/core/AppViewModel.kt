@@ -1,15 +1,13 @@
-package com.zaomi.efimanager.core
+package com.gbl.canoe.hawi.core
 
 import android.app.Application
 import android.net.Uri
-import android.util.Base64
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.zaomi.efimanager.R
-import com.zaomi.efimanager.root.RootShell
+import com.gbl.canoe.hawi.R
+import com.gbl.canoe.hawi.root.RootShell
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -17,52 +15,22 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicBoolean
-import java.io.BufferedInputStream
 import java.io.File
-import java.io.InputStream
-import java.net.Inet4Address
-import java.net.InetSocketAddress
-import java.net.NetworkInterface
-import java.net.ServerSocket
-import java.net.Socket
-import java.security.MessageDigest
-import java.security.SecureRandom
-import java.security.Signature
-import java.security.cert.CertificateFactory
-import java.security.cert.X509Certificate
-
 
 enum class Phase { LOADING, NO_ROOT, READY, ERROR }
 
-
-enum class Screen { MAIN, SETTINGS, FASTBOOT, PAIRING, DEPLOY, LOGS }
+enum class Screen { MAIN, ENTRIES, SETTINGS, LOGS }
+enum class StageState { RUNNING, DONE, FAILED, RESTORED }
+data class OperationStage(val title: String, val state: StageState)
 
 data class Prompt(val title: String, val body: String, val confirm: String,
                   val dismiss: String? = null,
                   val onConfirm: suspend () -> Unit,
                   val onDismiss: (suspend () -> Unit)? = null)
 
-
 enum class SbState { DISABLED, ENABLED, DEGRADED }
 
-
 data class SignRequest(val digestInfo: ByteArray, val fileName: String)
-
-
-data class AuthCert(val fileName: String, val cn: String, val fingerprint: String)
-
-
-data class PairingUi(
-    val address: String = "",
-    val code: String = "",
-    val status: String = "",
-    val done: Boolean = false,
-)
-
-
-
-
-
 
 data class DeployUi(
     val efispClean: Boolean = true,
@@ -76,6 +44,15 @@ data class DeployUi(
 
 data class UiState(
     val platform: String = "",
+    val info: Map<String, String> = emptyMap(),
+    val stages: List<OperationStage> = emptyList(),
+    val rootGranted: Boolean = false,
+    val patchOther: Boolean = false,
+    val preview: Boolean = false,
+    val appearance: String = "system",
+    val accent: String = "blue",
+    val exportLog: Boolean = false,
+    val error: Boolean = false,
     val firstStage: Boolean = true,
     val vendorBoot: Boolean = false,
     val phase: Phase = Phase.LOADING,
@@ -87,8 +64,6 @@ data class UiState(
     val editing: BootEntry? = null,
     val screen: Screen = Screen.MAIN,
     val sbState: SbState = SbState.DISABLED,
-    val authCerts: List<AuthCert> = emptyList(),
-    val pairing: PairingUi? = null,
     val deploy: DeployUi? = null,
     val signRequest: SignRequest? = null,
     val log: List<String> = emptyList(),
@@ -109,7 +84,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val lock = try { device.beginOperation() } catch (e: Exception) {
             operationActive = false
             operationGuard.set(false)
-            throw e
+            fail(e.message ?: s(R.string.payload_invalid))
+            return
         }
         if (!lock.ok) { operationActive = false; operationGuard.set(false); fail(lock.message); return }
         operationFailed = false
@@ -121,29 +97,38 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             fail(e.message ?: s(R.string.payload_invalid))
         } finally {
             withContext(NonCancellable) {
-                val result = device.endOperation(!operationFailed)
+                val commit = !operationFailed
+                val result = try { device.endOperation(commit) } catch (e: Exception) {
+                    Device.Step(false, e.message ?: s(R.string.rollback_failed))
+                }
                 operationActive = false
                 operationGuard.set(false)
                 if (!result.ok) fail(result.message)
+                logStep(result)
+                if (!commit) {
+                    log(s(if (result.ok) R.string.rollback_done else R.string.rollback_failed))
+                    if (result.ok) update { copy(stages = stages.map { if (it.state == StageState.DONE) it.copy(state = StageState.RESTORED) else it }) }
+                } else if (result.ok) {
+                    log(s(R.string.operation_committed))
+                }
+                if (!commit || !result.ok) update { copy(deploy = deploy?.copy(done = false)) }
+                runCatching { refreshInfo() }.onFailure { log(it.message.orEmpty()) }
                 update { copy(busy = false) }
             }
             refreshSbState()
         }
     }
 
-    private val _ui = MutableStateFlow(UiState())
+    private val preferences = app.getSharedPreferences("appearance", 0)
+    private val _ui = MutableStateFlow(UiState(
+        appearance = preferences.getString("mode", "system") ?: "system",
+        accent = preferences.getString("accent", "blue") ?: "blue"))
+    private var sessionPlatform: Platform? = Platform.values().firstOrNull { it.id == preferences.getString("platform", null) }
+    private val logFile = File(app.filesDir, "manager.log")
     val ui: StateFlow<UiState> = _ui
 
     private val _staged = MutableStateFlow<File?>(null)
     val staged: StateFlow<File?> = _staged
-
-    private companion object {
-        const val PAIR_PORT = 37021
-        const val PAIR_ACCEPT_TIMEOUT_MS = 120_000
-        const val PAIR_READ_TIMEOUT_MS = 30_000
-        const val PAIR_LINE_MAX = 65_536
-        const val PAIR_CERT_MAX = 16_384
-    }
 
     private lateinit var shell: RootShell
     private lateinit var device: Device
@@ -151,7 +136,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var containerBytes: Long = 0
     private var pendingDeletes: List<String> = emptyList()
     private var pendingRenames: List<Pair<String, String>> = emptyList()
-
 
     private var sysUpdatePending = false
 
@@ -163,8 +147,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _ui.update { val next = it.block(); if (operationActive) next.copy(busy = true) else next }
     }
 
-    private fun log(msg: String) = update { copy(log = (log + msg).takeLast(200)) }
-
+    private fun log(msg: String) {
+        val stamp = java.text.SimpleDateFormat("MM-dd HH:mm:ss", java.util.Locale.ROOT).format(java.util.Date())
+        val line = "[$stamp] $msg"
+        update { copy(log = (log + line).takeLast(3000)) }
+        runCatching {
+            synchronized(logFile) {
+                if (logFile.length() > 4 * 1024 * 1024) logFile.renameTo(File(logFile.parentFile, "manager.previous.log"))
+                logFile.appendText(line + "\n")
+            }
+        }
+    }
 
     private fun logOutput(output: String) {
         if (output.isBlank()) return
@@ -175,9 +168,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun logStep(step: Device.Step) = logOutput(step.detail)
 
-    private fun fail(msg: String) = update {
+    private fun fail(msg: String) {
         operationFailed = true
-        copy(phase = Phase.ERROR, message = msg, busy = false, log = log + msg)
+        log(msg)
+        update { copy(phase = if (::device.isInitialized) Phase.READY else Phase.ERROR, error = true, message = msg, busy = false) }
     }
 
     fun start() {
@@ -189,69 +183,100 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun installAssets(context: Application) = withContext(Dispatchers.IO) {
-        val platform = Platform.detect(shell) ?: error(s(R.string.unsupported_platform))
+        val platform = sessionPlatform ?: (Platform.detect(shell) ?: error(s(R.string.unsupported_platform))).also {
+            sessionPlatform = it
+            preferences.edit().putString("platform", it.id).apply()
+        }
         val runtime = Payloads.install(context, shell, platform, nativeDir)
         device = Device(shell, nativeDir, context.resources, platform = platform, runtimeDir = runtime)
         update { copy(platform = platform.repo) }
     }
 
     private suspend fun boot(context: Application) {
-        update { copy(phase = Phase.LOADING, message = s(R.string.checking)) }
+        update { copy(phase = Phase.LOADING, message = s(R.string.checking), error = false) }
         if (!withContext(Dispatchers.IO) { shell.available() }) {
-            update { copy(phase = Phase.NO_ROOT, message = s(R.string.need_root)) }
+            update { copy(phase = Phase.NO_ROOT, rootGranted = false, message = s(R.string.need_root)) }
             return
         }
-        try { installAssets(context) } catch (e: Exception) {
-            fail(e.message ?: s(R.string.payload_invalid))
-            return
-        }
-        log(s(R.string.log_root_ok))
-
-        val bytes = device.containerBytes()
-        if (bytes == null) {
-            fail(s(R.string.err_efisp_bounds))
-            return
-        }
-        containerBytes = bytes
-        log(s(R.string.log_container_bytes, bytes))
-
-        val mounted = device.mounted()
-        var corrupt = false
-        if (!mounted) {
-            val m = device.mountContainer(bytes)
-            if (!m.ok) {
-                log(s(R.string.log_container_corrupt, m.message))
-                corrupt = true
-            } else {
-                log(s(R.string.log_container_mounted))
+        update { copy(rootGranted = true) }
+        try {
+            if (!::device.isInitialized) installAssets(context)
+            refreshInfo()
+            containerBytes = device.containerBytes() ?: error(s(R.string.err_efisp_bounds))
+            log(s(R.string.session_platform, device.platform.repo, _ui.value.info["slot"].orEmpty()))
+            if (_ui.value.info["settings.fat"] == "1") {
+                val mount = device.mountContainer(containerBytes)
+                logStep(mount)
+                if (mount.ok) {
+                    val entries = device.readEntries().orEmpty().mapNotNull { BootEntry.parse(it) }
+                    update { copy(entries = entries) }
+                } else log(mount.message)
             }
-        } else {
-            log(s(R.string.log_already_mounted))
-        }
+            update { copy(phase = Phase.READY, message = s(R.string.management_ready)) }
+            openDeploy(false)
+            refreshSbState()
+        } catch (e: Exception) { fail(e.message ?: s(R.string.payload_invalid)) }
+    }
 
+    private suspend fun refreshInfo() {
+        val info = device.inspect()
+        update { copy(info = info) }
+    }
 
+    fun refresh() = viewModelScope.launch {
+        if (_ui.value.busy) return@launch
+        if (!::device.isInitialized) { boot(getApplication()); return@launch }
+        try { refreshInfo(); refreshSbState() } catch (e: Exception) { fail(e.message.orEmpty()) }
+    }
 
+    fun navigate(screen: Screen) {
+        if (_ui.value.busy) return
+        update { copy(screen = screen) }
+    }
 
-        if (!HardwareKey.hasSecureLockScreen(context) && device.bootCertExists()) {
-            log(s(R.string.log_sb_forced_off))
-        }
+    fun setAppearance(mode: String) {
+        if (mode !in listOf("system", "light", "dark")) return
+        preferences.edit().putString("mode", mode).apply()
+        update { copy(appearance = mode) }
+    }
 
-        if (!corrupt) {
-            val lines = device.readEntries()
-            if (device.initialized()) {
-                if (lines != null) {
-                    log(s(R.string.log_marker_skip))
-                    showReadyOrUpdate(lines, s(R.string.ready_initialized))
-                    return
-                }
-                log(s(R.string.log_marker_unreadable))
-            } else {
-                log(s(R.string.log_deploy_auto))
+    fun setAccent(accent: String) {
+        if (accent !in listOf("blue", "green", "violet", "amber")) return
+        preferences.edit().putString("accent", accent).apply()
+        update { copy(accent = accent) }
+    }
+
+    fun requestLogExport() = update { copy(exportLog = true) }
+
+    fun endSession() {
+        if (_ui.value.busy) return
+        sessionPlatform = null
+        preferences.edit().remove("platform").apply()
+    }
+
+    fun exportLogs(uri: Uri?) = viewModelScope.launch {
+        update { copy(exportLog = false) }
+        if (uri == null) return@launch
+        try {
+            withContext(Dispatchers.IO) {
+                getApplication<Application>().contentResolver.openOutputStream(uri)?.bufferedWriter()?.use {
+                    it.write(logFile.takeIf { it.isFile }?.readText() ?: _ui.value.log.joinToString("\n"))
+                } ?: error(s(R.string.export_failed))
             }
-        }
+            update { copy(message = s(R.string.export_done)) }
+        } catch (e: Exception) { log(e.message.orEmpty()) }
+    }
 
-
-        openDeploy(false)
+    private suspend fun step(title: Int, action: suspend () -> Device.Step): Boolean {
+        val label = s(title)
+        update { copy(message = label, stages = stages + OperationStage(label, StageState.RUNNING)) }
+        log(label)
+        val result = action()
+        logStep(result)
+        log(result.message)
+        update { copy(stages = stages.dropLast(1) + OperationStage(label, if (result.ok) StageState.DONE else StageState.FAILED)) }
+        if (!result.ok) deployFail(result.message)
+        return result.ok
     }
 
     private fun showReady(lines: List<String>, message: String) {
@@ -261,12 +286,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         refreshSbState()
     }
-
-
-
-
-
-
 
     private suspend fun showReadyOrUpdate(lines: List<String>, message: String) {
         showReady(lines, message)
@@ -288,12 +307,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 onDismiss = { sysUpdatePending = true }))
         }
     }
-
-
-
-
-
-
 
     private suspend fun signedSource(file: File, force: Boolean = false): File? {
         if (!force && !device.bootCertExists()) return file
@@ -317,7 +330,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun prepareComponents(): Boolean {
         val stage = File(nativeDir, "component-stage").apply { mkdirs() }
-        for (name in listOf("secure_fastboot.efi", "efisp/tools/RebootTools.efi",
+        for (name in listOf("efisp/tools/RebootTools.efi",
                             "efisp/tools/BLTools.efi", "efisp/tools/ArbTools.efi")) {
             val input = File(nativeDir, "components/$name")
             val signed = signedSource(input) ?: return false
@@ -331,11 +344,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun systemEfiCurrent(efi: SystemEfi): Boolean =
         systemEfiContentCurrent(efi)
-
-
-
-
-
 
     private suspend fun systemEfiContentCurrent(efi: SystemEfi): Boolean {
         val asset = File(nativeDir, efi.asset)
@@ -361,11 +369,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-
-
-
-
-
     private suspend fun systemEntriesOutdated(lines: List<String>): Boolean {
         val (d, p) = device.persistAddress() ?: return false
         val address = "$d,$p"
@@ -384,12 +387,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             else -> true
         }
 
-
-
-
-
-
-
     private suspend fun runSystemUpdate() = operate { runSystemUpdateBody() }
 
     private suspend fun runSystemUpdateBody() {
@@ -404,17 +401,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         update { copy(entries = lines.mapNotNull { BootEntry.parse(it) }, message = s(R.string.sys_update_done)) }
     }
 
-
-
-
-
-
     private suspend fun syncSystemEntries() {
         val (d, p) = device.persistAddress() ?: error(s(R.string.err_no_persist_addr))
         val address = "$d,$p"
         val lines = device.readEntries() ?: error(s(R.string.payload_invalid))
         val entries = lines.mapNotNull { BootEntry.parse(it) }.toMutableList()
-        var changed = false
+        var changed = lines != entries.map { it.toLine() }
 
         for (t in SYSTEM_BOOT_ENTRIES) {
             if (!systemTargetExists(t.target)) continue
@@ -445,53 +437,32 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         update { copy(entries = entries) }
     }
 
-
-
     private var deployCurrentFile: File? = null
     private var deployCurrentIsEfi = false
     private var deployPrepared: File? = null
     private var deployVulnFile: File? = null
     private var deployReturn: Screen = Screen.MAIN
 
-
-
-
-
-
     fun openDeploy(fromSettings: Boolean) = viewModelScope.launch {
-        deployReturn = if (fromSettings) Screen.SETTINGS else Screen.MAIN
-        deployCurrentFile = null
-        deployCurrentIsEfi = false
-        deployPrepared = null
-        deployVulnFile = null
-        update {
-            copy(screen = Screen.DEPLOY, busy = true,
-                deploy = DeployUi(), message = s(R.string.deploy_probing))
-        }
-        val clean = !device.efispHasMz()
-        val abl = device.currentAblFile()
-        val vuln = abl?.let {
-            val probe = device.probeGbl(it)
-            logStep(probe)
-            probe.ok
-        }
-        update {
-            copy(busy = device.platform == Platform.CANOE && vuln == false,
-                message = when (vuln) {
-                    null -> s(R.string.deploy_err_no_abl)
-                    true -> s(R.string.deploy_slot_vuln)
-                    false -> s(R.string.deploy_slot_clean)
-                },
-                deploy = deploy?.copy(efispClean = clean, slotVulnerable = vuln))
-        }
-        if (device.platform == Platform.CANOE && vuln == false) {
-            val bundled = device.fetchRepoAbl(bundledOnly = true)
-            if (bundled != null) {
-                checkVulnAbl(bundled, s(R.string.deploy_bundled_label))
-            } else {
-                update { copy(busy = false) }
+        if (_ui.value.busy) return@launch
+        if (_ui.value.deploy != null) { update { copy(screen = Screen.MAIN) }; return@launch }
+        update { copy(screen = Screen.MAIN, busy = true, deploy = DeployUi(), message = s(R.string.deploy_probing)) }
+        try {
+            val clean = !device.efispHasMz()
+            val input = device.currentAblFile()
+            val vulnerable = input?.let { device.probeGbl(it).also(::logStep).ok }
+            update { copy(deploy = deploy?.copy(efispClean = clean, slotVulnerable = vulnerable)) }
+            if (device.bootEfiExists()) {
+                val installed = device.readRootFile("${Device.EFISP_DIR}/boot.efi", File(nativeDir, "installed-loader.efi"))
+                if (installed != null) acceptPatchedEfi(installed, s(R.string.installed_loader))
+            } else if (device.platform == Platform.HAWI && input != null) {
+                acceptCurrentAbl(input, s(R.string.deploy_from_partition))
             }
-        }
+            if (device.platform == Platform.CANOE && vulnerable == false) {
+                device.fetchRepoAbl(bundledOnly = true)?.let { checkVulnAbl(it, s(R.string.deploy_bundled_label)) }
+            }
+            update { copy(busy = false, message = s(R.string.management_ready)) }
+        } catch (e: Exception) { fail(e.message ?: s(R.string.payload_invalid)) }
     }
 
     fun pickDeployCurrentAbl() = update {
@@ -502,7 +473,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         copy(requestFile = FileRequest(FileRequest.Kind.PATCHED_EFI,
             "application/octet-stream"))
     }
-
 
     fun pickDeployVulnAbl() = update {
         copy(prompt = Prompt(
@@ -517,7 +487,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }))
     }
 
-
     fun usePartitionCurrent() = viewModelScope.launch {
         val source = device.currentAblFile() ?: return@launch
         if (device.platform == Platform.HAWI) { acceptCurrentAbl(source, s(R.string.deploy_from_partition)); return@launch }
@@ -525,7 +494,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             body = s(R.string.stock_source_body), confirm = s(R.string.btn_ok), dismiss = s(R.string.btn_cancel),
             onConfirm = { acceptCurrentAbl(source, s(R.string.deploy_from_partition)) })) }
     }
-
 
     fun downloadVulnAbl() = viewModelScope.launch {
         update { copy(busy = true, message = s(R.string.busy_download)) }
@@ -586,12 +554,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         update { copy(deploy = deploy?.copy(currentLabel = label)) }
     }
 
-
-
-
-
-
-
     fun onFilePicked(kind: FileRequest.Kind, uri: Uri?) = viewModelScope.launch {
         update { copy(requestFile = null) }
         if (uri == null) return@launch
@@ -616,7 +578,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-
     private fun displayName(uri: Uri): String? = try {
         androidx.documentfile.provider.DocumentFile
             .fromSingleUri(getApplication(), uri)?.name
@@ -632,19 +593,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             out
         }
 
-
-    fun requestDeploy() = viewModelScope.launch { if (!_ui.value.busy) runDeploy() }
-
-    private fun deployFail(msg: String) = update {
-        operationFailed = true
-        copy(busy = false, message = msg, log = (log + msg).takeLast(200))
+    fun requestDeploy() {
+        val state = _ui.value
+        if (state.busy || !state.rootGranted) return
+        val paths = if (device.platform == Platform.HAWI) "UefiSecApp → qmcs / persist/efisp" else "ABL → raw efisp / persist/efisp"
+        val patches = listOfNotNull(if (state.firstStage) "first-stage" else null, if (state.vendorBoot) "vendor_boot" else null).joinToString("、")
+        update { copy(prompt = Prompt(s(R.string.full_install_title),
+            s(R.string.full_install_confirm, state.info["slot"].orEmpty(), paths, patches.ifEmpty { s(R.string.none_selected) }),
+            s(R.string.deploy_install), s(R.string.btn_cancel), onConfirm = { runDeploy() })) }
     }
+
+    private fun deployFail(msg: String) = fail(msg)
 
     private suspend fun runDeploy() = operate { runDeployBody() }
 
     private suspend fun runDeployBody() {
         val ui = _ui.value.deploy ?: return
-        if (ui.done) return
         val current = deployCurrentFile ?: run {
             update { copy(message = s(R.string.deploy_need_current)) }
             return
@@ -659,8 +623,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
 
-        update { copy(busy = true, message = s(R.string.deploy_busy)) }
-
+        update { copy(busy = true, error = false, stages = emptyList(), message = s(R.string.deploy_busy)) }
 
         val bootEfi = if (deployCurrentIsEfi) current else {
             val prepared = deployPrepared
@@ -675,61 +638,25 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val signedBoot = signedSource(bootEfi)
         if (signedBoot == null || !prepareComponents()) { deployFail(s(R.string.sb_msg_aborted)); return }
 
-
-
-
-        val bds = device.flashBds(File(nativeDir, SystemEfi.BDS.asset))
-        log(bds.message)
-        if (!bds.ok) { deployFail(bds.message); return }
-
-
-
-        val entries = device.readEntries()
-        if (entries.isNullOrEmpty()) {
-            val r = device.initializeContainer(containerBytes)
-            log(r.message)
-            if (!r.ok) { deployFail(r.message); return }
-        } else {
-            log(s(R.string.log_container_kept))
-        }
-
-
-        val inst = device.installBootEfi(signedBoot)
-        log(inst.message)
-        if (!inst.ok) { deployFail(inst.message); return }
-
-
-        if (!device.initialized()) {
-            val m = device.markInitialized()
-            log(m.message)
-            if (!m.ok) { deployFail(m.message); return }
-        }
-
-
+        val options = _ui.value
+        val target = device.currentSlot()
+        if (options.firstStage && !step(R.string.stage_first) { device.patchPartitions(true, false, target) }) return
+        if (options.vendorBoot && !step(R.string.stage_vendor) { device.patchPartitions(false, true, target) }) return
+        if (!step(if (device.platform == Platform.HAWI) R.string.stage_qmcs else R.string.stage_bds) {
+                device.flashBds(File(nativeDir, SystemEfi.BDS.asset)) }) return
+        if (!step(R.string.stage_loader) { device.installBootEfi(signedBoot) }) return
+        if (!step(R.string.stage_config) { device.initializeContainer(containerBytes) }) return
         syncSystemEntries()
-
-        if (device.platform == Platform.HAWI) {
-            val entry = device.prepareEntry()
-            logStep(entry)
-            if (!entry.ok) { deployFail(entry.message); return }
-        }
-
-
+        if (operationFailed) return
+        if (device.platform == Platform.HAWI && !step(R.string.stage_entry) { device.prepareEntry() }) return
         if (ui.slotVulnerable == false) {
-            val vuln = deployVulnFile!!
-            val probe = device.probeGbl(vuln)
+            val candidate = deployVulnFile!!
+            val probe = device.probeGbl(candidate)
             logStep(probe)
             if (!probe.ok) { deployFail(s(R.string.deploy_err_no_vuln)); return }
-            val flash = device.flashVulnAbl(vuln)
-            log(flash.message)
-            if (!flash.ok) { deployFail(flash.message); return }
+            if (!step(R.string.stage_abl) { device.flashVulnAbl(candidate) }) return
         }
-
-
-
-
         if (operationFailed) return
-
         val lines = device.readEntries().orEmpty()
         update {
             copy(phase = Phase.READY, busy = false, message = s(R.string.deploy_done),
@@ -739,14 +666,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         refreshSbState()
     }
 
-
-
     fun requestAddEntry() = update {
         copy(requestFile = FileRequest(FileRequest.Kind.EFI, "*/*"))
     }
 
     fun cancelAdd() { _staged.value = null }
-
 
     fun onAddDialog(name: String, fileName: String, args: String) =
         viewModelScope.launch {
@@ -785,11 +709,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun cancelEdit() = update { copy(editing = null) }
 
-
-
-
-
-
     fun onEditDialog(name: String, fileName: String, args: String) {
         val e = _ui.value.editing ?: return
         val safe = if (e.isSystem) null else sanitizeFileName(fileName)
@@ -802,7 +721,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             copy(editing = null, entries = entries.map {
                 if (it.id != e.id) it else {
                     var entry = it.copy(name = name.trim())
-
 
                     if (!it.isSystem) {
                         entry = entry.copy(args = args.trim())
@@ -823,8 +741,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         list.add(to, list.removeAt(from))
         update { copy(entries = list, message = s(R.string.msg_order)) }
     }
-
-
 
     fun indexOfEntry(id: Long): Int =
         _ui.value.entries.indexOfFirst { it.id == id }
@@ -872,7 +788,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-
     fun requestOtaUpdate() = update {
         copy(prompt = Prompt(
             title = s(R.string.ota_title),
@@ -888,7 +803,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val prepared = device.prepareOta() ?: run { fail(s(R.string.deploy_err_patch)); return }
         val signed = signedSource(prepared.first)
         if (signed == null || !prepareComponents()) { fail(s(R.string.sb_msg_aborted)); return }
-        val result = device.commitOta(signed, prepared.second)
+        val result = device.commitOta(signed, prepared.second, _ui.value.firstStage, _ui.value.vendorBoot)
         logStep(result)
         if (!result.ok) { fail(result.message); return }
         syncSystemEntries()
@@ -898,9 +813,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         update { copy(message = result.message, entries = entries) }
     }
 
-
-
-    fun openSettings() { if (_ui.value.phase == Phase.READY && !_ui.value.busy) update { copy(screen = Screen.SETTINGS) } }
+    fun openSettings() { if (!_ui.value.busy) update { copy(screen = Screen.SETTINGS) } }
     fun backToMain() = update { copy(screen = Screen.MAIN) }
     fun backToSettings() = update { copy(screen = Screen.SETTINGS) }
 
@@ -909,284 +822,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         when (_ui.value.screen) {
             Screen.MAIN -> {}
             Screen.SETTINGS -> backToMain()
-            Screen.FASTBOOT -> backToSettings()
-            Screen.PAIRING -> cancelPairing()
-            Screen.DEPLOY -> update {
-                copy(screen = deployReturn, deploy = null, busy = false)
-            }
+            Screen.ENTRIES -> backToMain()
             Screen.LOGS -> backToSettings()
         }
     }
 
     fun openLogs() = update { copy(screen = Screen.LOGS) }
 
-    fun clearLog() = update { copy(log = emptyList()) }
-
-    fun openSecureFastboot() = viewModelScope.launch {
-        update { copy(screen = Screen.FASTBOOT, authCerts = emptyList()) }
-        loadAuthCerts()
+    fun clearLog() = viewModelScope.launch {
+        withContext(Dispatchers.IO) { synchronized(logFile) { logFile.writeText("") } }
+        update { copy(log = emptyList()) }
     }
-
-
-
-    private class PairException(val resId: Int) : Exception()
-
-    private var pairJob: Job? = null
-    @Volatile private var pairServer: ServerSocket? = null
-
-    private fun pairStatus(text: String) = update {
-        copy(pairing = pairing?.copy(status = text))
-    }
-
-    private suspend fun loadAuthCerts() {
-        val certs = mutableListOf<AuthCert>()
-        for (name in device.listAuthCertFiles()) {
-            val local = File(nativeDir, "auth_list.cer")
-            val got = device.readAuthCert(name, local)
-            val der = got?.let { withContext(Dispatchers.IO) { it.readBytes() } }
-            val cert = der?.let { parseCert(it) }
-            certs.add(AuthCert(name, cert?.let { cnOf(it) } ?: name,
-                               der?.let { fingerprint(it) } ?: ""))
-        }
-        update { copy(authCerts = certs) }
-    }
-
-    fun deleteAuthCert(name: String) = viewModelScope.launch {
-        operate {
-            val r = device.deleteAuthCert(name)
-            if (!r.ok) fail(r.message) else update { copy(message = r.message) }
-        }
-        loadAuthCerts()
-    }
-
-
-    fun startPairing() {
-        if (pairJob?.isActive == true) return
-        val code = (100000 + SecureRandom().nextInt(900000)).toString()
-        val ip = localIpv4()
-        update {
-            copy(screen = Screen.PAIRING,
-                 pairing = PairingUi(
-                     address = if (ip == null) s(R.string.pair_no_ip)
-                               else "$ip:$PAIR_PORT",
-                     code = code,
-                     status = if (ip == null) s(R.string.pair_no_ip)
-                              else s(R.string.pair_waiting)))
-        }
-        if (ip == null) return
-        pairJob = viewModelScope.launch(Dispatchers.IO) { runPairing(code) }
-    }
-
-    fun cancelPairing() {
-        pairJob?.cancel()
-        pairJob = null
-        try { pairServer?.close() } catch (_: Exception) {}
-        pairServer = null
-        update { copy(screen = Screen.FASTBOOT, pairing = null) }
-
-
-        viewModelScope.launch { loadAuthCerts() }
-    }
-
-
-    fun finishPairing() = cancelPairing()
-
-    override fun onCleared() {
-        pairJob?.cancel()
-        try { pairServer?.close() } catch (_: Exception) {}
-        pairServer = null
-        super.onCleared()
-    }
-
-    private suspend fun runPairing(code: String) {
-        var server: ServerSocket? = null
-        var client: Socket? = null
-        try {
-            server = ServerSocket()
-            server.reuseAddress = true
-            server.bind(InetSocketAddress(PAIR_PORT))
-            server.soTimeout = PAIR_ACCEPT_TIMEOUT_MS
-            pairServer = server
-            client = server.accept()
-            client.soTimeout = PAIR_READ_TIMEOUT_MS
-            pairStatus(s(R.string.pair_connected))
-            pairExchange(client, code)
-        } catch (e: PairException) {
-            pairStatus(s(R.string.pair_failed, s(e.resId)))
-        } catch (e: Exception) {
-            if (pairJob?.isActive == true) {
-                pairStatus(s(R.string.pair_failed,
-                    e.message ?: e.javaClass.simpleName))
-            }
-        } finally {
-            try { client?.close() } catch (_: Exception) {}
-            try { server?.close() } catch (_: Exception) {}
-            pairServer = null
-        }
-    }
-
-
-
-
-
-
-
-
-
-
-
-    private suspend fun pairExchange(sock: Socket, code: String) {
-        val input = BufferedInputStream(sock.getInputStream())
-        val output = sock.getOutputStream()
-
-        fun send(line: String) {
-            output.write((line + "\n").toByteArray())
-            output.flush()
-        }
-        fun fail(resId: Int, wire: String): Nothing {
-            send(wire)
-            throw PairException(resId)
-        }
-
-        val hello = readPairLine(input) ?: fail(R.string.pair_err_protocol, "ERR protocol")
-        if (!hello.startsWith("PAIR ")) fail(R.string.pair_err_protocol, "ERR protocol")
-        if (hello.substring(5) != code) fail(R.string.pair_err_code, "ERR code")
-        send("OK")
-
-        val certLine = readPairLine(input) ?: fail(R.string.pair_err_protocol, "ERR protocol")
-        if (!certLine.startsWith("CERT ")) fail(R.string.pair_err_protocol, "ERR protocol")
-        val der = decodeB64(certLine.substring(5))
-            ?: fail(R.string.pair_err_cert, "ERR cert")
-        if (der.isEmpty() || der.size > PAIR_CERT_MAX) {
-            fail(R.string.pair_err_cert, "ERR cert")
-        }
-        val cert = parseCert(der) ?: fail(R.string.pair_err_cert, "ERR cert")
-        if (cert.publicKey.algorithm != "RSA") fail(R.string.pair_err_key, "ERR key")
-        val cn = cnOf(cert)
-
-        val nonce = ByteArray(32)
-        SecureRandom().nextBytes(nonce)
-        send("CHALLENGE " + encodeB64(nonce))
-
-        val sigLine = readPairLine(input) ?: fail(R.string.pair_err_protocol, "ERR protocol")
-        if (!sigLine.startsWith("SIG ")) fail(R.string.pair_err_protocol, "ERR protocol")
-        val sig = decodeB64(sigLine.substring(4)) ?: fail(R.string.pair_err_sig, "ERR sig")
-        val verified = try {
-            val verifier = Signature.getInstance("SHA256withRSA")
-            verifier.initVerify(cert.publicKey)
-            verifier.update(nonce)
-            verifier.verify(sig)
-        } catch (e: Exception) {
-            false
-        }
-        if (!verified) fail(R.string.pair_err_sig, "ERR sig")
-
-        var stored = false
-        operate {
-            val installed = device.installAuthCert(der, sanitizeCertName(cn))
-            stored = installed.ok
-            if (!stored) operationFailed = true
-        }
-        if (!stored) {
-            send("ERR store")
-            throw PairException(R.string.pair_err_store)
-        }
-        send("DONE " + fingerprint(der))
-        log(s(R.string.log_paired, cn))
-        update { copy(pairing = pairing?.copy(done = true,
-            status = s(R.string.pair_success, cn))) }
-    }
-
-    private fun readPairLine(input: InputStream): String? {
-        val sb = StringBuilder()
-        while (sb.length < PAIR_LINE_MAX) {
-            val b = input.read()
-            if (b < 0) return if (sb.isEmpty()) null else sb.toString()
-            if (b == '\n'.code) return sb.toString()
-            if (b != '\r'.code) sb.append(b.toChar())
-        }
-        return null
-    }
-
-    private fun encodeB64(data: ByteArray): String =
-        Base64.encodeToString(data, Base64.NO_WRAP)
-
-    private fun decodeB64(text: String): ByteArray? = try {
-        Base64.decode(text, Base64.DEFAULT)
-    } catch (e: Exception) {
-        null
-    }
-
-    private fun parseCert(der: ByteArray): X509Certificate? = try {
-        CertificateFactory.getInstance("X.509")
-            .generateCertificate(der.inputStream()) as X509Certificate
-    } catch (e: Exception) {
-        null
-    }
-
-
-    private fun cnOf(cert: X509Certificate): String {
-        val dn = cert.subjectX500Principal.name
-        var at = 0
-        while (at < dn.length) {
-            val idx = dn.indexOf("CN=", at)
-            if (idx < 0) break
-            if (idx == 0 || dn[idx - 1] == ',' || dn[idx - 1] == '+') {
-                val sb = StringBuilder()
-                var i = idx + 3
-                while (i < dn.length && dn[i] != ',' && dn[i] != '+') {
-                    if (dn[i] == '\\' && i + 1 < dn.length) {
-                        sb.append(dn[i + 1])
-                        i += 2
-                    } else {
-                        sb.append(dn[i])
-                        i++
-                    }
-                }
-                if (sb.isNotEmpty()) return sb.toString()
-            }
-            at = idx + 3
-        }
-        return "computer"
-    }
-
-    private fun fingerprint(der: ByteArray): String =
-        MessageDigest.getInstance("SHA-256").digest(der)
-            .joinToString("") { "%02X".format(it) }
-
-
-    private fun sanitizeCertName(cn: String): String {
-        val sb = StringBuilder()
-        for (c in cn) {
-            sb.append(if (c.isLetterOrDigit() || c == '@' || c == '.' ||
-                          c == '_' || c == '-') c else '_')
-        }
-        var name = sb.toString().trim('_', '.')
-        if (name.isEmpty()) name = "computer"
-        if (name.length > 64) name = name.substring(0, 64)
-        return "$name.cer"
-    }
-
-
-    private fun localIpv4(): String? {
-        var fallback: String? = null
-        try {
-            for (nif in NetworkInterface.getNetworkInterfaces()) {
-                if (!nif.isUp || nif.isLoopback) continue
-                for (addr in nif.inetAddresses) {
-                    val v4 = addr as? Inet4Address ?: continue
-                    val ip = v4.hostAddress ?: continue
-                    if (nif.name.startsWith("wlan")) return ip
-                    if (fallback == null) fallback = ip
-                }
-            }
-        } catch (_: Exception) {
-        }
-        return fallback
-    }
-
-
-
 
     private var signWaiter: CompletableDeferred<ByteArray?>? = null
 
@@ -1198,17 +844,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return def.await()
     }
 
-
     fun onSignResult(signature: ByteArray?) {
         signWaiter?.complete(signature)
         signWaiter = null
         update { copy(signRequest = null) }
     }
-
-
-
-
-
 
     private suspend fun signFileFlow(path: String): Boolean {
         val local = File(nativeDir, "sb_work.efi")
@@ -1216,7 +856,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val signed = signedSource(local, force = true) ?: return false
         return device.writeRootFile(signed, path)
     }
-
 
     fun refreshSbState() = viewModelScope.launch {
         if (operationActive) return@launch
@@ -1240,7 +879,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         update { copy(sbState = if (ok) SbState.ENABLED else SbState.DEGRADED) }
     }
-
 
     fun requestEnableSecureBoot() = update {
         copy(prompt = Prompt(
@@ -1266,7 +904,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         refreshSbState()
     }
 
-
     fun requestDisableSecureBoot() = update {
         copy(prompt = Prompt(
             title = s(R.string.sb_disable_title),
@@ -1289,11 +926,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         update { copy(busy = false, message = s(R.string.sb_disable_done)) }
         refreshSbState()
     }
-
-
-
-
-
 
     private suspend fun signAll(): Boolean {
         if (!HardwareKey.exists()) return false
@@ -1328,7 +960,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return ok
     }
 
-
     private suspend fun signIfEnabled(path: String) {
         if (!device.bootCertExists()) return
         update { copy(busy = true, message = s(R.string.sb_busy_sign)) }
@@ -1353,15 +984,45 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setFirstStage(enabled: Boolean) = update { copy(firstStage = enabled) }
+    fun setPatchOther(enabled: Boolean) = update { copy(patchOther = enabled) }
+    fun setPreview(enabled: Boolean) = update { copy(preview = enabled) }
     fun setVendorBoot(enabled: Boolean) = update { copy(vendorBoot = enabled) }
+
+    private fun targetSlot(state: UiState): String {
+        val current = state.info["slot"].orEmpty()
+        return if (state.patchOther) (if (current == "_a") "_b" else "_a") else current
+    }
+
+    fun requestImportEntries() = viewModelScope.launch {
+        if (_ui.value.busy || !::device.isInitialized) return@launch
+        operate {
+            if (!step(R.string.stage_config) { device.initializeContainer(containerBytes) }) return@operate
+            syncSystemEntries()
+            if (!operationFailed) update { copy(message = s(R.string.entries_import_done)) }
+        }
+    }
+
+    fun requestUpdateComponents() {
+        if (_ui.value.busy || !_ui.value.rootGranted) return
+        update { copy(prompt = Prompt(s(R.string.sys_update_title), s(R.string.components_confirm),
+            s(R.string.sys_update_btn), s(R.string.btn_cancel), onConfirm = { runSystemUpdate() })) }
+    }
+
+    fun requestRepairEntry() {
+        if (_ui.value.busy || !::device.isInitialized || device.platform != Platform.HAWI) return
+        update { copy(prompt = Prompt(s(R.string.stage_entry), s(R.string.entry_confirm),
+            s(R.string.btn_ok), s(R.string.btn_cancel), onConfirm = {
+                operate { if (!step(R.string.stage_entry) { device.prepareEntry() }) return@operate }
+            })) }
+    }
 
     fun requestPatchPartitions() {
         val current = _ui.value
         if (current.busy || current.phase != Phase.READY || (!current.firstStage && !current.vendorBoot)) return
-        update { copy(prompt = Prompt(title = s(R.string.patch_title), body = s(R.string.patch_confirm),
+        update { copy(prompt = Prompt(title = s(R.string.patch_title), body = s(if (current.preview) R.string.preview_confirm else R.string.patch_target_confirm, targetSlot(current)),
             confirm = s(R.string.btn_ok), dismiss = s(R.string.btn_cancel), onConfirm = {
                 operate {
-                    val result = device.patchPartitions(current.firstStage, current.vendorBoot)
+                    val result = device.patchPartitions(current.firstStage, current.vendorBoot, targetSlot(current), current.preview)
                     logStep(result)
                     if (!result.ok) fail(result.message) else update { copy(message = result.message) }
                 }

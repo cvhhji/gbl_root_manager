@@ -1,4 +1,4 @@
-package com.zaomi.efimanager.core
+package com.gbl.canoe.hawi.core
 
 
 
@@ -18,21 +18,10 @@ data class BootEntry(
 
 
 
-    fun targets(targetPath: String): Boolean {
-        if (path.equals(targetPath, true)) return true
-        if (fileName.equals("secure_fastboot.efi", true)) {
-            return args.substringBefore(' ').equals(targetPath, true)
-        }
-        return false
-    }
-
-
-
-
+    fun targets(targetPath: String): Boolean = path.equals(targetPath, true)
 
     val isSystem: Boolean
-        get() = targets("\\efisp\\boot.efi") ||
-                targets("\\efisp\\boot_backup.efi")
+        get() = SYSTEM_BOOT_ENTRIES.any { targets(it.target) }
 
     fun toLine(): String = buildString {
         append(name)
@@ -66,6 +55,12 @@ data class BootEntry(
             val path = if (blank < 0) text.substring(rest)
                        else text.substring(rest, blank)
             val args = if (blank < 0) "" else text.substring(blank + 1).trim()
+            if (path.equals("\\efisp\\secure_fastboot.efi", true)) {
+                val target = args.substringBefore(' ')
+                val options = args.substringAfter(' ', "").trim()
+                if (!target.startsWith('\\') || target.equals(path, true)) return null
+                return BootEntry(newId(), text.substring(0, colon), address, target, options)
+            }
             return BootEntry(newId(), text.substring(0, colon), address, path, args)
         }
     }

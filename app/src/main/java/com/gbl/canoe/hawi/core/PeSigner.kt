@@ -1,4 +1,4 @@
-package com.zaomi.efimanager.core
+package com.gbl.canoe.hawi.core
 
 import java.io.ByteArrayOutputStream
 import java.math.BigInteger

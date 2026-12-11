@@ -1,4 +1,4 @@
-package com.zaomi.efimanager.root
+package com.gbl.canoe.hawi.root
 
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -9,6 +9,11 @@ class RootShell {
     @Volatile private var componentDir: String? = null
     private var session: Process? = null
     private var sessionError = StringBuilder()
+    private var sessionOutput = StringBuilder()
+    private var outputThread: Thread? = null
+    private var errorThread: Thread? = null
+
+    private fun snapshot(buffer: StringBuilder): String = synchronized(buffer) { buffer.toString() }
 
     fun setComponents(path: String?) { componentDir = path }
 
@@ -21,18 +26,29 @@ class RootShell {
                 "export EFI_MANAGER_TOKEN=" + q(token) + "; exec sh " + q(backend) + " session").start()
             started = process
             sessionError = StringBuilder()
-            Thread {
+            sessionOutput = StringBuilder()
+            val errors = sessionError
+            val output = sessionOutput
+            errorThread = Thread {
                 process.errorStream.bufferedReader().use { reader ->
-                    reader.forEachLine { synchronized(sessionError) { sessionError.append(it).append('\n') } }
+                    reader.forEachLine { synchronized(errors) { errors.append(it).append('\n') } }
                 }
             }.apply { isDaemon = true; start() }
-            val ready = java.util.concurrent.CompletableFuture.supplyAsync {
-                process.inputStream.bufferedReader().readLine()
-            }.get(15, TimeUnit.SECONDS)
+            val readiness = java.util.concurrent.CompletableFuture<String?>()
+            outputThread = Thread {
+                try {
+                    process.inputStream.bufferedReader().use { reader ->
+                        readiness.complete(reader.readLine())
+                        reader.forEachLine { synchronized(output) { output.append(it).append('\n') } }
+                    }
+                } catch (e: Exception) { readiness.completeExceptionally(e) }
+            }.apply { isDaemon = true; start() }
+            val ready = readiness.get(15, TimeUnit.SECONDS)
             if (ready != "READY") {
                 process.outputStream.close()
                 process.waitFor(5, TimeUnit.SECONDS)
-                Result(1, "", sessionError.toString().ifBlank { "Cannot acquire operation lock" })
+                errorThread?.join(2000)
+                Result(1, snapshot(output), snapshot(errors).ifBlank { "Cannot acquire operation lock" })
             } else {
                 session = process
                 operationToken = token
@@ -56,7 +72,9 @@ class RootShell {
                 Result(124, "", "Operation cleanup is still running; retain backups")
             } else {
                 ended = true
-                Result(process.exitValue(), "", sessionError.toString())
+                outputThread?.join(2000)
+                errorThread?.join(2000)
+                Result(process.exitValue(), snapshot(sessionOutput), snapshot(sessionError))
             }
         } finally {
             if (ended) session = null

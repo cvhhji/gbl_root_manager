@@ -1,27 +1,26 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.security.KeyStore
+import java.security.MessageDigest
 
 plugins {
-
 
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
 android {
-    namespace = "com.zaomi.efimanager"
-
+    namespace = "com.gbl.canoe.hawi"
 
     compileSdk = 37
-
 
     ndkVersion = "29.0.14206865"
 
     defaultConfig {
-        applicationId = "com.zaomi.efimanager"
+        applicationId = "com.gbl.canoe.hawi"
         minSdk = 31
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.01"
+        versionCode = 2
+        versionName = "1.0.02"
         ndk { abiFilters += listOf("arm64-v8a") }
     }
 
@@ -38,7 +37,7 @@ android {
     }
     buildTypes { release {
         isMinifyEnabled = false
-        if (System.getenv("SIGNING_STORE_FILE") != null) signingConfig = signingConfigs.getByName("distribution")
+        signingConfig = signingConfigs.getByName("distribution")
     } }
 
     compileOptions {
@@ -70,7 +69,7 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
 
-val verifyPayloads by tasks.registering {
+val verifyPayloads = tasks.register("verifyPayloads") {
     doLast {
         val root = layout.buildDirectory.dir("generated/payloadAssets/platforms").get().asFile
         for (platform in listOf("canoe", "hawi")) {
@@ -79,3 +78,22 @@ val verifyPayloads by tasks.registering {
     }
 }
 tasks.named("preBuild").configure { dependsOn(verifyPayloads) }
+
+val verifyReleaseIdentity = tasks.register("verifyReleaseIdentity") {
+    doLast {
+        fun required(name: String) = System.getenv(name)?.takeIf { it.isNotBlank() }
+            ?: error("Missing release signing variable: $name")
+        val keyPath = required("SIGNING_STORE_FILE")
+        val store = KeyStore.getInstance("PKCS12")
+        file(keyPath).inputStream().use { store.load(it, required("SIGNING_STORE_PASSWORD").toCharArray()) }
+        val alias = required("SIGNING_KEY_ALIAS")
+        check(store.getKey(alias, required("SIGNING_KEY_PASSWORD").toCharArray()) != null)
+        val cert = store.getCertificate(alias) ?: error("Release certificate is missing")
+        val digest = MessageDigest.getInstance("SHA-256").digest(cert.encoded)
+            .joinToString("") { "%02x".format(it) }
+        check(digest == "56c27a9fd3a7a2a79ab6c8fe58a3230473c7618e527db4dd00fbcb4b30568efc") { "Release signing identity mismatch" }
+    }
+}
+tasks.matching { it.name == "validateSigningRelease" || it.name == "packageRelease" }.configureEach {
+    dependsOn(verifyReleaseIdentity)
+}

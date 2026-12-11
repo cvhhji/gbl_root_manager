@@ -1,23 +1,22 @@
 <resources>
-    <string name="app_name">EFI Manager</string>
-
+    <string name="app_name">GBL Manager</string>
 
     <string name="checking">Checking…</string>
-    <string name="need_root">Root access required. Grant su to EFI Boot Mgr in Magisk / KernelSU / APatch, then reopen the app.</string>
+    <string name="need_root">Grant this app root access in your root manager, then check access again.</string>
     <string name="ready_initialized">Ready (initialized)</string>
     <string name="busy_save">Saving…</string>
     <string name="busy_download">Looking up a matching older ABL…</string>
     <string name="busy_repo">No matching verified older ABL was found</string>
 
-
     <string name="confirm_model_title">Confirm device and file</string>
     <string name="confirm_model_body">Choose an older ABL that supports efisp and matches this device. Installing an incompatible ABL can prevent startup.</string>
     <string name="confirm_pick">Confirmed, pick file</string>
 
-
     <string name="sys_efi_bds">BDS core</string>
-    <string name="sys_efi_wrapper">Secure fastboot EFI</string>
     <string name="sys_efi_entries">system boot entries</string>
+    <string name="sys_efi_reboot">Reboot tools</string>
+    <string name="sys_efi_bl">BL tools</string>
+    <string name="sys_efi_arb">ARB tools</string>
     <string name="sys_update_title">System component update</string>
     <string name="sys_update_msg">Outdated: %1$s. Update the BDS core, the additional EFIs and the system boot entries now?</string>
     <string name="sys_update_btn">Update</string>
@@ -27,7 +26,6 @@
     <string name="msg_sys_efi_present">%1$s already present</string>
     <string name="err_sys_efi_asset">%1$s is missing from the app assets</string>
     <string name="log_sys_update">system components outdated: %1$s</string>
-
 
     <string name="deploy_title">Deployment</string>
     <string name="deploy_settings_hint">Install or update the boot components for the detected platform. Existing configuration is kept.</string>
@@ -50,7 +48,7 @@
     <string name="deploy_slot_vuln">Current slot ABL is vulnerable - no ABL flash needed</string>
     <string name="deploy_slot_clean">Current slot ABL has no efisp vulnerability - provide a vulnerable ABL</string>
     <string name="deploy_vuln_disabled_hint">Disabled: the current slot ABL already carries the efisp vulnerability.</string>
-    <string name="deploy_partition_hint">Read from partition is only available on a clean system (efisp holds no BDS image).</string>
+    <string name="deploy_partition_hint">The partition may contain an older ABL. Use the stock image for the running system when generating a new loader.</string>
     <string name="deploy_install">Install</string>
     <string name="deploy_busy">Deploying…</string>
     <string name="deploy_reboot_hint">Reboot the device to apply the deployment.</string>
@@ -68,8 +66,7 @@
     <string name="logs_clear">Clear</string>
     <string name="logs_empty">No log entries</string>
 
-
-    <string name="btn_save">Save &amp; sync</string>
+    <string name="btn_save">Save entries</string>
     <string name="hint_drag">Drag ⠿ to reorder, tap to edit</string>
     <string name="entry_system">system</string>
     <string name="staged_pending">pending copy (applies on save)</string>
@@ -81,7 +78,6 @@
     <string name="msg_removed_kept">Removed entry (file kept)</string>
     <string name="msg_system_protected">System entry - cannot be deleted or renamed</string>
     <string name="msg_staged">Staged - applies on save</string>
-
 
     <string name="add_title">New boot entry</string>
     <string name="edit_title">Edit boot entry</string>
@@ -96,13 +92,11 @@
     <string name="err_not_efi">File name must end with .efi</string>
     <string name="err_name_chars">File name may contain only English letters, dots and underscores</string>
 
-
     <string name="ota_title">Post-OTA operation</string>
-    <string name="ota_body">Run after an OTA has been installed and BEFORE rebooting. This patches the OTA-written ABL into a new boot.efi (the previous one becomes boot_backup.efi and is appended to the boot order), re-flashes the BDS, and copies the current old-BL ABL over the target slot so the next boot keeps the old bootloader. Refuses to run twice.</string>
+    <string name="ota_body">Run after OTA installation and before reboot. Patch the other-slot loader, update boot.efi and menu, and apply selected first-stage/vendor_boot patches. Canoe retains a working ABL entry; Hawi patches target-slot UefiSecApp. Existing files are backed up.</string>
     <string name="ota_run">Run post-OTA flash</string>
     <string name="ota_busy">Running post-OTA flash…</string>
     <string name="ota_btn">Post-OTA</string>
-
 
     <string name="err_container_not_aligned">Container size is not sector-aligned: %1$d</string>
     <string name="msg_container_formatted">Container formatted (%1$d MiB, FAT)</string>
@@ -125,7 +119,6 @@
     <string name="msg_ota_skip_copy">Target ABL carries the efisp vulnerability; slot copy skipped, boot.efi/BDS updated</string>
     <string name="msg_ota_done">Done: target ABL patched and the old BL copied to %1$s</string>
 
-
     <string name="log_asset_missing">warning: asset %1$s missing (run refresh_assets.sh)</string>
     <string name="log_root_ok">root ok</string>
     <string name="log_container_bytes">container = %1$d bytes</string>
@@ -136,7 +129,6 @@
     <string name="log_marker_unreadable">init marker present but ENTRIES.CFG unreadable</string>
     <string name="err_efisp_bounds">Cannot read the efisp partition bounds (sysfs)</string>
     <string name="err_copy_failed">Copy %1$s failed: %2$s</string>
-
 
     <string name="settings">Settings</string>
     <string name="sb_state_title">Secure boot (BOOT_CERTS)</string>
@@ -170,46 +162,97 @@
     <string name="err_sb_aborted">Signing failed; certificate not written</string>
     <string name="log_sb_signed">Signed: %1$s</string>
     <string name="msg_cert_written">BOOT_CERTS certificate written</string>
-
-
-    <string name="sf_title">Secure fastboot</string>
-    <string name="sf_settings_hint">Pair computers that may unlock fastboot. A paired certificate is read by the BDS at boot.</string>
-    <string name="sf_open">Manage paired computers</string>
-    <string name="sf_paired_title">Paired computers</string>
-    <string name="sf_empty">No computer paired yet</string>
-    <string name="sf_pair_btn">Pair a computer</string>
-    <string name="sf_delete">Remove</string>
-    <string name="sf_fingerprint">SHA-256 %1$s…</string>
-    <string name="sf_reboot_hint">AUTH_CERTS is loaded by the BDS at boot: a paired or removed certificate takes effect on the next boot. With at least one certificate the device boots locked and fastboot needs authorization.</string>
-    <string name="msg_auth_cert_written">AUTH_CERTS certificate written</string>
-    <string name="msg_auth_cert_removed">AUTH_CERTS certificate removed (effective next boot)</string>
-    <string name="log_paired">paired: %1$s</string>
-    <string name="pair_title">Pair a computer</string>
-    <string name="pair_run_hint">Run this on the computer, then enter the code below:</string>
-    <string name="pair_code_label">Pairing code</string>
-    <string name="pair_waiting">Waiting for the computer…</string>
-    <string name="pair_connected">Computer connected; checking the certificate…</string>
-    <string name="pair_success">Paired: %1$s</string>
-    <string name="pair_failed">Pairing failed: %1$s</string>
-    <string name="pair_done">Done</string>
-    <string name="pair_no_ip">No Wi-Fi address found - connect the phone to the network</string>
-    <string name="pair_err_protocol">unexpected message</string>
-    <string name="pair_err_code">wrong pairing code</string>
-    <string name="pair_err_cert">invalid certificate</string>
-    <string name="pair_err_key">unsupported key type</string>
-    <string name="pair_err_sig">challenge signature rejected</string>
-    <string name="pair_err_store">could not store the certificate</string>
     <string name="btn_back">Back</string>
-
 
     <string name="log_title">Log</string>
     <string name="unsupported_platform">Unsupported chip platform</string>
     <string name="payload_invalid">Component verification failed</string>
-    <string name="patch_title">Patch current slot</string>
+    <string name="patch_title">Patch selected partitions</string>
     <string name="patch_confirm">Back up and patch the selected components in the current slot?</string>
     <string name="patch_first_stage">first-stage (init_boot)</string>
     <string name="patch_vendor_boot">vendor_boot</string>
     <string name="patch_done">Patched and verified</string>
     <string name="stock_source_title">Confirm stock loader</string>
     <string name="stock_source_body">The current slot may contain an older replacement ABL. Continue only if this is the official image for the running system. Otherwise select the official image file.</string>
+    <string name="tab_manage">Manage</string>
+    <string name="tab_entries">Entries</string>
+    <string name="refresh_status">Refresh status</string>
+    <string name="platform_pending">Waiting for root access</string>
+    <string name="device_model">Device</string>
+    <string name="chip_and_slot">Chip and current slot</string>
+    <string name="retry_root">Check access again</string>
+    <string name="installed_components">Components</string>
+    <string name="file_present">Present</string>
+    <string name="not_installed">Not installed</string>
+    <string name="menu_config">Menu configuration</string>
+    <string name="full_install_title">Install and patch</string>
+    <string name="install_path_hawi">android_esp → boot.efi; UefiSecApp → qmcs menu; tools and configuration → efisp.</string>
+    <string name="install_path_canoe">System loader → boot.efi; BDS → raw efisp; tools and configuration → persist/efisp.</string>
+    <string name="read_partition">Read partition</string>
+    <string name="import_image">Import stock image</string>
+    <string name="import_abl">Select older ABL</string>
+    <string name="more_sources">More loader sources</string>
+    <string name="keep_loader_hint">Keep or import a previously patched loader</string>
+    <string name="installed_loader">Installed boot.efi</string>
+    <string name="first_stage_hint">Supports stock and rooted init_boot</string>
+    <string name="vendor_hint">Patch recovery module list and boot arguments</string>
+    <string name="full_install_run">Install or update all components</string>
+    <string name="maintenance_title">Maintenance</string>
+    <string name="components_title">Update menu and tools</string>
+    <string name="components_hawi">Update BDS in qmcs and the efisp tools</string>
+    <string name="components_canoe">Update BDS in raw efisp and the boot tools</string>
+    <string name="ota_short">Run after system OTA and before reboot</string>
+    <string name="entry_short">Patch UefiSecApp in the current slot</string>
+    <string name="partition_tools">Partition patches</string>
+    <string name="current_slot">Current %1$s</string>
+    <string name="other_slot">Other slot</string>
+    <string name="patch_selection_shared">Uses the first-stage and vendor_boot options above.</string>
+    <string name="preview_only">Generate images only</string>
+    <string name="preview_hint">Save to /data/adb/efi-manager/preview without writing partitions</string>
+    <string name="generate_images">Generate patched images</string>
+    <string name="preview_done">Patched images generated; see output paths in the log</string>
+    <string name="preview_confirm">Read slot %1$s and generate patched images?</string>
+    <string name="patch_target_confirm">Back up and patch selected partitions in slot %1$s, then verify the readback.</string>
+    <string name="operation_progress">Operation progress</string>
+    <string name="view_patch_log">View full patch log</string>
+    <string name="latest_backup">Latest backup: %1$s</string>
+    <string name="appearance_title">Appearance</string>
+    <string name="theme_system">System</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="accent_blue">Blue</string>
+    <string name="accent_green">Green</string>
+    <string name="accent_violet">Violet</string>
+    <string name="accent_amber">Amber</string>
+    <string name="about_app">About</string>
+    <string name="app_version">Version</string>
+    <string name="fixed_signature">Release builds use a pinned signing identity</string>
+    <string name="platform_session_hint">The detected platform is reused for this session. Exit the app to detect it again.</string>
+    <string name="exit_app">Exit app</string>
+    <string name="export_log">Export log</string>
+    <string name="export_failed">Cannot export log</string>
+    <string name="export_done">Log exported</string>
+    <string name="management_ready">Ready to install, patch and manage components</string>
+    <string name="session_platform">Session platform: %1$s; current slot: %2$s</string>
+    <string name="full_install_confirm">Target: current slot %1$s. Boot components: %2$s. Selected patches: %3$s. Changes are backed up and verified; existing menu configuration is retained.</string>
+    <string name="none_selected">None</string>
+    <string name="stage_first">Patch first-stage</string>
+    <string name="stage_vendor">Patch vendor_boot</string>
+    <string name="stage_qmcs">Update qmcs menu and tools</string>
+    <string name="stage_bds">Write BDS and update tools</string>
+    <string name="stage_loader">Install boot.efi</string>
+    <string name="stage_config">Synchronize menu configuration</string>
+    <string name="stage_entry">Patch UefiSecApp entry</string>
+    <string name="stage_abl">Install matching older ABL</string>
+    <string name="entry_done">UefiSecApp entry patched and verified</string>
+    <string name="entry_confirm">Back up and patch current-slot UefiSecApp to load the installed qmcs menu.</string>
+    <string name="components_confirm">Update the menu and bundled tools, retaining boot.efi, entries and configuration.</string>
+    <string name="msg_qmcs_updated">qmcs menu and efisp tools updated</string>
+    <string name="rollback_done">Operation failed; changes restored and backups retained</string>
+    <string name="rollback_failed">Restore incomplete; retain backups and inspect the full log</string>
+    <string name="operation_committed">Operation committed; backups retained</string>
+    <string name="entries_import_hint">Import entries from the installed module, or install components from Manage.</string>
+    <string name="entries_import">Import installed entries</string>
+    <string name="entries_import_done">Installed entries imported</string>
+    <string name="fresh_canoe_done">Fresh installation completed. Follow the module process to format data in Recovery, restore root, then continue in this app. The app does not format data automatically.</string>
 </resources>
