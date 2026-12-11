@@ -484,6 +484,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 },
                 deploy = deploy?.copy(efispClean = clean, slotVulnerable = vuln))
         }
+        if (device.platform == Platform.CANOE && vuln == false) {
+            device.fetchRepoAbl(bundledOnly = true)?.let {
+                checkVulnAbl(it, s(R.string.deploy_bundled_label))
+            }
+        }
     }
 
     fun pickDeployCurrentAbl() = update {
@@ -518,12 +523,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             onConfirm = { acceptCurrentAbl(source, s(R.string.deploy_from_partition)) })) }
     }
 
-
-    fun usePartitionVuln() = update {
-        copy(deploy = deploy?.copy(
-            vulnLabel = s(R.string.deploy_from_partition_label),
-            vulnVerified = true))
-    }
 
     fun downloadVulnAbl() = viewModelScope.launch {
         update { copy(busy = true, message = s(R.string.busy_download)) }

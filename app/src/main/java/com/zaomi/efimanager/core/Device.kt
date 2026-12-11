@@ -34,8 +34,6 @@ class Device(private val shell: RootShell, private val nativeDir: File,
         const val INIT_MARKER_VALUE = "zaomi-efi-manager-v1"
         const val BOOT_CERT = "$MNT/BOOT_CERTS/BOOT.CER"
         const val AUTH_DIR = "$MNT/AUTH_CERTS"
-        const val REPO_URL =
-            "https://raw.githubusercontent.com/cvhhji/gbl_root_canoe/main/ablrepo"
 
         const val WRAPPER_NAME = "secure_fastboot.efi"
         const val WRAPPER_PATH = "\\efisp\\secure_fastboot.efi"
@@ -374,6 +372,7 @@ class Device(private val shell: RootShell, private val nativeDir: File,
         if (platform == Platform.HAWI) return@withContext Step(true, platform.repo)
         val result = patchAbl(abl)
         val vulnerable = result.file != null && !result.output.contains("Warning: Failed to patch ABL GBL")
+        result.file?.delete()
         Step(vulnerable, if (vulnerable) s(R.string.msg_vuln_found) else s(R.string.msg_vuln_absent), result.output)
     }
 
@@ -382,7 +381,7 @@ class Device(private val shell: RootShell, private val nativeDir: File,
 
 
     suspend fun patchAbl(abl: File): PatchResult = withContext(Dispatchers.IO) {
-        val out = File(nativeDir, "patched.efi")
+        val out = File.createTempFile("patched-", ".efi", nativeDir)
         out.delete()
         val r = shell.run("sh ${q("$runtimeDir/app_backend.sh")} patch-loader ${q(abl.absolutePath)} ${q(out.absolutePath)} $appUid")
         PatchResult(if (r.ok && out.length() > 0) out else null, r.out + r.err)
@@ -430,22 +429,13 @@ class Device(private val shell: RootShell, private val nativeDir: File,
 
 
 
-    suspend fun fetchRepoAbl(): File? = withContext(Dispatchers.IO) {
+    suspend fun fetchRepoAbl(bundledOnly: Boolean = false): File? = withContext(Dispatchers.IO) {
         if (platform != Platform.CANOE) return@withContext null
-        val product = shell.run("getprop ro.product.name").out.trim()
-        if (product.isEmpty()) return@withContext null
         val out = File(nativeDir, "repo_abl.img")
-        if (!product.matches(Regex("[A-Za-z0-9_.-]+"))) return@withContext null
-        val checksum = File(nativeDir, "repo_abl.sha256")
-        val url = "$REPO_URL/$product/abl.img"
-        val r = shell.run(
-            "wget -O ${q(out.absolutePath)} ${q(url)} 2>/dev/null || " +
-                "curl -fL -o ${q(out.absolutePath)} ${q(url)} 2>/dev/null")
-        if (!r.ok || out.length() == 0L) return@withContext null
-        val check = shell.run("curl -fL -o ${q(checksum.absolutePath)} ${q("$REPO_URL/$product/abl.sha256")} 2>/dev/null || wget -O ${q(checksum.absolutePath)} ${q("$REPO_URL/$product/abl.sha256")} 2>/dev/null")
-        val expected = if (check.ok) checksum.readText().trim().substringBefore(' ').lowercase() else ""
-        val actual = java.security.MessageDigest.getInstance("SHA-256").digest(out.readBytes()).joinToString("") { "%02x".format(it) }
-        if (expected.matches(Regex("[0-9a-f]{64}")) && expected == actual) out else null
+        out.delete()
+        val mode = if (bundledOnly) "bundled" else "auto"
+        val r = shell.run("sh ${q("$runtimeDir/app_backend.sh")} fetch-abl ${q(out.absolutePath)} $appUid $mode")
+        if (r.ok && out.length() > 0L) out else null
     }
 
     suspend fun prepareEntry(): Step = withContext(Dispatchers.IO) {

@@ -6,8 +6,8 @@
     <string name="need_root">需要 root 权限：请在 Magisk / KernelSU / APatch 中为 EFI 启动管理器授予 su 权限，然后重新打开本应用。</string>
     <string name="ready_initialized">就绪（已初始化）</string>
     <string name="busy_save">保存中…</string>
-    <string name="busy_download">正在从 repo 下载漏洞 ABL…</string>
-    <string name="busy_repo">repo 中未找到漏洞 ABL</string>
+    <string name="busy_download">正在获取匹配的旧版 ABL…</string>
+    <string name="busy_repo">未找到匹配且校验通过的旧版 ABL</string>
 
 
     <string name="confirm_model_title">确认机型与文件</string>
@@ -40,9 +40,9 @@
     <string name="deploy_pick_abl">选择 abl.elf/img</string>
     <string name="deploy_pick_patched">选择已修补的 boot.efi</string>
     <string name="deploy_from_partition">从分区获取</string>
-    <string name="deploy_from_partition_label">当前槽 ABL（分区）</string>
-    <string name="deploy_cloud">云端下载</string>
-    <string name="deploy_repo_label">repo 下载</string>
+    <string name="deploy_cloud">获取匹配 ABL</string>
+    <string name="deploy_repo_label">匹配的旧版 ABL</string>
+    <string name="deploy_bundled_label">应用内置旧版 ABL</string>
     <string name="deploy_status_none">未选择</string>
     <string name="deploy_status_vuln">检测到漏洞</string>
     <string name="deploy_status_no_vuln">无漏洞，请重新选择</string>

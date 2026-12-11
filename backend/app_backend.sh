@@ -274,8 +274,19 @@ install_abl() {
   current=$(slot)
   patch_loader "$1" "$WORK/abl-probe.efi" 0 >"$WORK/probe.log" 2>&1
   grep -q 'Warning: Failed to patch ABL GBL' "$WORK/probe.log" && die 'Image cannot load efisp'
-  [ "$(stat -c %s "$1")" = "$(blockdev --getsize64 "$BY/abl$current")" ] || die 'ABL size mismatch'
+  [ "$(stat -c %s "$1")" -le "$(blockdev --getsize64 "$BY/abl$current")" ] || die 'ABL exceeds partition size'
   write_block "$1" "$BY/abl$current"
+}
+fetch_abl() {
+  [ "$PLATFORM" = canoe ] || die 'ABL replacement is not applicable to Hawi'
+  output=$1 owner=$2 mode=${3:-auto}
+  case "$owner" in '' | *[!0-9]*) die 'Invalid owner' ;; esac
+  . "$BINDIR/abl_repo.sh" || die 'Missing ABL repository helper'
+  repo_source=$(abl_repo_fetch "$ROOT" "$WORK/repo-abl.img" 'https://raw.githubusercontent.com/cvhhji/gbl_root_canoe/main/ablrepo' "$mode") || die 'No matching verified ABL was found'
+  cp "$WORK/repo-abl.img" "$output"
+  chown "$owner:$owner" "$output"
+  chmod 0600 "$output"
+  printf '%s\n' "$repo_source"
 }
 ota_input() {
   current=$(slot)
@@ -353,6 +364,7 @@ case "$command" in
   components-match) components_match ;;
   install-loader) install_loader "$1" ;;
   install-abl) install_abl "$1" ;;
+  fetch-abl) fetch_abl "$@" ;;
   ota-prepare) ota_prepare "$@" ;;
   ota-install) ota_install "$@" ;;
   remove)

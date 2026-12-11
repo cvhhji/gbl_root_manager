@@ -6,8 +6,8 @@
     <string name="need_root">Root access required. Grant su to EFI Boot Mgr in Magisk / KernelSU / APatch, then reopen the app.</string>
     <string name="ready_initialized">Ready (initialized)</string>
     <string name="busy_save">Saving…</string>
-    <string name="busy_download">Downloading vulnerable ABL…</string>
-    <string name="busy_repo">No vulnerable ABL found in repo</string>
+    <string name="busy_download">Looking up a matching older ABL…</string>
+    <string name="busy_repo">No matching verified older ABL was found</string>
 
 
     <string name="confirm_model_title">Confirm device and file</string>
@@ -39,9 +39,9 @@
     <string name="deploy_pick_abl">Choose abl.elf/img</string>
     <string name="deploy_pick_patched">Choose patched boot.efi</string>
     <string name="deploy_from_partition">Read from partition</string>
-    <string name="deploy_from_partition_label">Current slot ABL (partition)</string>
-    <string name="deploy_cloud">Download from repo</string>
-    <string name="deploy_repo_label">Downloaded from repo</string>
+    <string name="deploy_cloud">Get matching ABL</string>
+    <string name="deploy_repo_label">Matching older ABL</string>
+    <string name="deploy_bundled_label">Bundled older ABL</string>
     <string name="deploy_status_none">Not selected</string>
     <string name="deploy_status_vuln">Vulnerable</string>
     <string name="deploy_status_no_vuln">No vulnerability - choose another file</string>

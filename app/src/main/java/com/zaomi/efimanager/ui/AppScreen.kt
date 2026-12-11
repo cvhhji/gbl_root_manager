@@ -395,11 +395,6 @@ private fun DeployScreen(state: UiState, vm: AppViewModel, modifier: Modifier) {
                 modifier = Modifier.weight(1f),
             ) { Text(stringResource(R.string.deploy_cloud)) }
         }
-        OutlinedButton(
-            onClick = { vm.usePartitionVuln() },
-            enabled = vulnEditable && d.efispClean,
-            modifier = Modifier.fillMaxWidth(),
-        ) { Text(stringResource(R.string.deploy_from_partition)) }
         if (d.slotVulnerable == true) {
             Text(stringResource(R.string.deploy_vuln_disabled_hint),
                 style = MaterialTheme.typography.bodySmall)
