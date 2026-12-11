@@ -1,0 +1,7 @@
+EFI Manager
+Derived from SuperTurtleDev/gbl_root_canoe Android application at
+71e6898e7e548ee86aa3a0c587e24798e19035ee.
+Original source: https://github.com/SuperTurtleDev/gbl_root_canoe
+Adaptations for Canoe and Hawi by zaomi.
+The application is distributed under GPL-3.0. Component payloads retain
+their respective licenses and source repository provenance.
