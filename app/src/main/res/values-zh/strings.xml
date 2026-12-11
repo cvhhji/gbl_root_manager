@@ -185,8 +185,6 @@
     <string name="accent_amber">琥珀金</string>
     <string name="about_app">关于应用</string>
     <string name="app_version">版本</string>
-    <string name="fixed_signature">正式包使用固定签名身份</string>
-    <string name="platform_session_hint">本次会话沿用首次识别的平台，手动退出后重新识别。</string>
     <string name="exit_app">退出应用</string>
     <string name="export_log">导出日志</string>
     <string name="export_failed">无法导出日志</string>

@@ -345,9 +345,6 @@ private fun SettingsScreen(state: UiState, vm: AppViewModel, modifier: Modifier,
         item { Panel(stringResource(R.string.about_app), Icons.Rounded.Info) {
             StatusRow(stringResource(R.string.app_version), "1.0.02")
             SelectionContainer { Text("com.gbl.canoe.hawi", style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace) }
-            Text(stringResource(R.string.fixed_signature), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("SHA-256 56c27a9f…30568efc", style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
-            Text(stringResource(R.string.platform_session_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             OutlinedButton(onClick = onExit, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.exit_app)) }
         } }
     }

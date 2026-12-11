@@ -185,8 +185,6 @@
     <string name="accent_amber">Amber</string>
     <string name="about_app">About</string>
     <string name="app_version">Version</string>
-    <string name="fixed_signature">Release builds use a pinned signing identity</string>
-    <string name="platform_session_hint">The detected platform is reused for this session. Exit the app to detect it again.</string>
     <string name="exit_app">Exit app</string>
     <string name="export_log">Export log</string>
     <string name="export_failed">Cannot export log</string>
