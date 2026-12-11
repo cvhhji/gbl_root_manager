@@ -476,7 +476,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             probe.ok
         }
         update {
-            copy(busy = false,
+            copy(busy = device.platform == Platform.CANOE && vuln == false,
                 message = when (vuln) {
                     null -> s(R.string.deploy_err_no_abl)
                     true -> s(R.string.deploy_slot_vuln)
@@ -485,8 +485,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 deploy = deploy?.copy(efispClean = clean, slotVulnerable = vuln))
         }
         if (device.platform == Platform.CANOE && vuln == false) {
-            device.fetchRepoAbl(bundledOnly = true)?.let {
-                checkVulnAbl(it, s(R.string.deploy_bundled_label))
+            val bundled = device.fetchRepoAbl(bundledOnly = true)
+            if (bundled != null) {
+                checkVulnAbl(bundled, s(R.string.deploy_bundled_label))
+            } else {
+                update { copy(busy = false) }
             }
         }
     }
