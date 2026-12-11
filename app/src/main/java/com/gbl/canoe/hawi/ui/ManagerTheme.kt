@@ -19,13 +19,13 @@ fun managerDark(mode: String): Boolean = when (mode) {
 fun ManagerTheme(mode: String, accent: String, content: @Composable () -> Unit) {
     val dark = managerDark(mode)
     val primary = when (accent) {
-        "green" -> if (dark) Color(0xFF2CC894) else Color(0xFF0E9F6E)
+        "green" -> if (dark) Color(0xFF2CC894) else Color(0xFF137757)
         "violet" -> if (dark) Color(0xFF9A8AFF) else Color(0xFF6C5CE7)
-        "amber" -> if (dark) Color(0xFFFBB552) else Color(0xFFB86B08)
-        else -> if (dark) Color(0xFF5AA0FF) else Color(0xFF007AFF)
+        "amber" -> if (dark) Color(0xFFFBB552) else Color(0xFF9A5B05)
+        else -> if (dark) Color(0xFF8AB5F4) else Color(0xFF2467BE)
     }
     val scheme = if (dark) darkColorScheme(
-        primary = primary, onPrimary = Color.White,
+        primary = primary, onPrimary = Color(0xFF102432),
         background = Color(0xFF101318), surface = Color(0xFF191E26),
         surfaceContainer = Color(0xFF1E2530), surfaceContainerLow = Color(0xFF171C24),
         surfaceContainerHigh = Color(0xFF242C37),

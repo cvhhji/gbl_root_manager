@@ -73,7 +73,7 @@ fun AppScreen(state: UiState, staged: File?, vm: AppViewModel, onExit: () -> Uni
             },
             floatingActionButton = {
                 if (state.screen == Screen.ENTRIES && state.phase == Phase.READY && state.entries.isNotEmpty()) {
-                    FloatingActionButton(onClick = vm::requestAddEntry, containerColor = MaterialTheme.colorScheme.primary, contentColor = Color.White) {
+                    FloatingActionButton(onClick = vm::requestAddEntry, containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) {
                         Icon(Icons.Rounded.Add, stringResource(R.string.add_title))
                     }
                 }
@@ -336,7 +336,6 @@ private fun DeploymentPanel(state: UiState, vm: AppViewModel) {
         }
         OptionGroup(stringResource(R.string.install_targets_group), Icons.Rounded.InstallMobile) {
             InstallStep(2, stringResource(if (hawi) R.string.bds_location_hawi else R.string.bds_location_canoe), stringResource(if (hawi) R.string.menu_destination_hawi else R.string.menu_destination_canoe))
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             InstallStep(3, if (hawi) "UefiSecApp · ${Slot.label(state.info["slot"])}" else stringResource(R.string.boot_entry_canoe), stringResource(if (hawi) R.string.entry_install_hawi else R.string.entry_install_canoe))
         }
         OptionGroup(stringResource(R.string.install_patch_options), Icons.Rounded.BuildCircle) {
@@ -397,7 +396,7 @@ private fun SettingsScreen(state: UiState, vm: AppViewModel, modifier: Modifier,
             SelectionContainer { Text("com.gbl.canoe.hawi", style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace) }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             platform?.let {
-                FilledTonalButton(onClick = { uriHandler.openUri("https://github.com/cvhhji/${it.repo}") }, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(onClick = { uriHandler.openUri("https://github.com/cvhhji/${it.repo}") }, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Rounded.Code, null, Modifier.size(20.dp))
                     Spacer(Modifier.width(10.dp))
                     Text(stringResource(R.string.view_source_github, it.displayName))
