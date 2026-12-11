@@ -30,7 +30,7 @@
     <string name="deploy_title">Deployment</string>
     <string name="deploy_settings_hint">Install or update the boot components for the detected platform. Existing configuration is kept.</string>
     <string name="deploy_settings_entry">Re-deploy</string>
-    <string name="deploy_section_current">Current system loader image</string>
+    <string name="deploy_section_current">ABL image from the current system</string>
     <string name="deploy_section_android_esp">Current system android_esp image</string>
     <string name="deploy_pick_android_esp">Choose android_esp.img</string>
     <string name="deploy_section_vuln">ABL with the efisp vulnerability</string>
@@ -93,7 +93,6 @@
     <string name="err_name_chars">File name may contain only English letters, dots and underscores</string>
 
     <string name="ota_title">Post-OTA operation</string>
-    <string name="ota_body">Run after OTA installation and before reboot. Patch the other-slot loader, update boot.efi and menu, and apply selected first-stage/vendor_boot patches. Canoe retains a working ABL entry; Hawi patches target-slot UefiSecApp. Existing files are backed up.</string>
     <string name="ota_run">Run post-OTA flash</string>
     <string name="ota_busy">Running post-OTA flash…</string>
     <string name="ota_btn">Post-OTA</string>
@@ -107,17 +106,13 @@
     <string name="msg_marker_written">Init marker written</string>
     <string name="err_no_persist_addr">Cannot derive the persist (d,p) address</string>
     <string name="err_persist_not_mounted">persist is not mounted at %1$s</string>
-    <string name="msg_bds_flashed">BDS flashed to efisp</string>
+    <string name="msg_bds_flashed">BDS flashed to the efisp partition; tools updated</string>
     <string name="msg_vuln_found">efisp vulnerability detected</string>
     <string name="msg_vuln_absent">This ABL has no efisp vulnerability</string>
     <string name="msg_boot_efi_written">boot.efi generated</string>
     <string name="err_no_slot">Cannot detect the current slot</string>
     <string name="msg_vuln_abl_flashed">Vulnerable ABL flashed to %1$s</string>
-    <string name="err_ota_duplicate">Both slots hold the same ABL and boot.efi exists - likely already processed, refusing to run again</string>
-    <string name="err_ota_patch">Failed to patch the target-slot ABL: %1$s</string>
     <string name="err_boot_efi_write">Failed to write boot.efi: %1$s</string>
-    <string name="msg_ota_skip_copy">Target ABL carries the efisp vulnerability; slot copy skipped, boot.efi/BDS updated</string>
-    <string name="msg_ota_done">OTA patching and readback verification completed for %1$s</string>
 
     <string name="log_asset_missing">warning: asset %1$s missing (run refresh_assets.sh)</string>
     <string name="log_root_ok">root ok</string>
@@ -127,7 +122,7 @@
     <string name="log_already_mounted">container already mounted</string>
     <string name="log_marker_skip">init marker present; skipping first-run flow</string>
     <string name="log_marker_unreadable">init marker present but ENTRIES.CFG unreadable</string>
-    <string name="err_efisp_bounds">Cannot read the efisp partition bounds (sysfs)</string>
+    <string name="err_efisp_bounds">Cannot read the persist mount or menu configuration size</string>
     <string name="err_copy_failed">Copy %1$s failed: %2$s</string>
 
     <string name="settings">Settings</string>
@@ -186,8 +181,8 @@
     <string name="not_installed">Not installed</string>
     <string name="menu_config">Menu configuration</string>
     <string name="full_install_title">Install and patch</string>
-    <string name="install_path_hawi">android_esp → boot.efi; UefiSecApp → qmcs menu; tools and configuration → efisp.</string>
-    <string name="install_path_canoe">System loader → boot.efi; BDS → raw efisp; tools and configuration → persist/efisp.</string>
+    <string name="install_path_hawi">Generate boot.efi from android_esp, write BDS to the qmcs directory (EFI/Boot/bds.efi), and patch current-slot UefiSecApp. Tools and configuration go in persist/efisp.</string>
+    <string name="install_path_canoe">Generate boot.efi from the current system ABL and flash BDS to the efisp partition. Boot files, tools and configuration go in persist/efisp. Restore a matching older ABL entry when needed.</string>
     <string name="read_partition">Read partition</string>
     <string name="import_image">Import stock image</string>
     <string name="import_abl">Select older ABL</string>
@@ -199,9 +194,8 @@
     <string name="full_install_run">Install or update all components</string>
     <string name="maintenance_title">Maintenance</string>
     <string name="components_title">Update menu and tools</string>
-    <string name="components_hawi">Update BDS in qmcs and the efisp tools</string>
-    <string name="components_canoe">Update BDS in raw efisp and the boot tools</string>
-    <string name="ota_short">Run after system OTA and before reboot</string>
+    <string name="components_hawi">Write BDS to the qmcs directory; update tools in persist/efisp/tools</string>
+    <string name="components_canoe">Flash BDS to the efisp partition; update tools in persist/efisp/tools</string>
     <string name="entry_short">Patch UefiSecApp in the current slot</string>
     <string name="partition_tools">Partition patches</string>
     <string name="current_slot">Current %1$s</string>
@@ -238,16 +232,15 @@
     <string name="none_selected">None</string>
     <string name="stage_first">Patch first-stage</string>
     <string name="stage_vendor">Patch vendor_boot</string>
-    <string name="stage_qmcs">Update qmcs menu and tools</string>
-    <string name="stage_bds">Write BDS and update tools</string>
+    <string name="stage_qmcs">Write BDS to the qmcs directory and update tools</string>
+    <string name="stage_bds">Flash BDS to the efisp partition and update tools</string>
     <string name="stage_loader">Install boot.efi</string>
     <string name="stage_config">Synchronize menu configuration</string>
     <string name="stage_entry">Patch UefiSecApp entry</string>
     <string name="stage_abl">Install matching older ABL</string>
     <string name="entry_done">UefiSecApp entry patched and verified</string>
     <string name="entry_confirm">Back up and patch current-slot UefiSecApp to load the installed qmcs menu.</string>
-    <string name="components_confirm">Update the menu and bundled tools, retaining boot.efi, entries and configuration.</string>
-    <string name="msg_qmcs_updated">qmcs menu and efisp tools updated</string>
+    <string name="msg_qmcs_updated">BDS written to the qmcs directory; efisp tools updated</string>
     <string name="rollback_done">Operation failed; changes restored and backups retained</string>
     <string name="rollback_failed">Restore incomplete; retain backups and inspect the full log</string>
     <string name="operation_committed">Operation committed; backups retained</string>
@@ -255,4 +248,25 @@
     <string name="entries_import">Import installed entries</string>
     <string name="entries_import_done">Installed entries imported</string>
     <string name="fresh_canoe_done">Fresh installation completed. Follow the module process to format data in Recovery, restore root, then continue in this app. The app does not format data automatically.</string>
+    <string name="ota_body_canoe">Run after system OTA installation and before reboot. Generate boot.efi from the new ABL in target slot %1$s, flash BDS to the efisp partition and update persist/efisp. Copy the working current-slot ABL to the target only if its new ABL cannot load efisp. Additional patches: %2$s. Changes are backed up, read back and checked for duplicate processing.</string>
+    <string name="ota_body_hawi">Run after system OTA installation and before reboot. Generate boot.efi from android_esp in target slot %1$s, patch that slot’s own UefiSecApp, write BDS to the qmcs directory (EFI/Boot/bds.efi) and update persist/efisp. Additional patches: %2$s. Changes are backed up and read back; the app also checks for duplicate processing.</string>
+    <string name="ota_short_canoe">Restore the target-slot ABL entry and update efisp after OTA</string>
+    <string name="ota_short_hawi">Patch target-slot UefiSecApp and update qmcs after OTA</string>
+    <string name="msg_ota_done_canoe">Canoe target slot %1$s processed; BDS flashed to the efisp partition, boot.efi updated and read back</string>
+    <string name="msg_ota_done_hawi">Hawi target-slot %1$s UefiSecApp patched; BDS written to the qmcs directory, boot.efi updated and read back</string>
+    <string name="err_ota_duplicate_canoe">This Canoe OTA was already processed or both ABL slots match. Repeated processing was blocked to avoid regenerating boot.efi from an older ABL.</string>
+    <string name="err_ota_duplicate_hawi">The app already processed this target-slot loader; this Hawi OTA does not need to be processed again.</string>
+    <string name="err_ota_patch_canoe">Canoe target-slot ABL or efisp update failed: %1$s</string>
+    <string name="err_ota_patch_hawi">Hawi target-slot android_esp, UefiSecApp or qmcs update failed: %1$s</string>
+    <string name="err_ota_source_changed">The target-slot loader changed after preparation. Check the OTA state again.</string>
+    <string name="err_ota_output">The OTA patch did not produce a complete result. Check the full log.</string>
+    <string name="deploy_probing_hawi">Checking android_esp, UefiSecApp and qmcs…</string>
+    <string name="components_confirm_canoe">Flash BDS to the efisp partition and update tools in persist/efisp/tools. Keep boot.efi, existing entries and configuration.</string>
+    <string name="components_confirm_hawi">Write BDS to the qmcs directory (EFI/Boot/bds.efi) and update tools in persist/efisp/tools. Keep boot.efi, existing entries and configuration.</string>
+    <string name="entry_state_bds">Points to qmcs/EFI/Boot/bds.efi</string>
+    <string name="entry_state_legacy">Uses the legacy qmcs/EFI/Boot/BootMenu.efi entry</string>
+    <string name="entry_state_none">Menu entry is not patched</string>
+    <string name="entry_state_unknown">Entry state is unavailable</string>
+    <string name="bds_location_canoe">BDS flashed to efisp partition</string>
+    <string name="bds_location_hawi">BDS written to qmcs directory</string>
 </resources>

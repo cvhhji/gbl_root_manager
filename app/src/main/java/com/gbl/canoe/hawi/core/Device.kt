@@ -68,18 +68,28 @@ class Device(private val shell: RootShell, private val nativeDir: File,
     suspend fun renameFile(old: String, new: String): Boolean =
         sh("sh ${q("$runtimeDir/app_backend.sh")} rename ${q(old)} ${q(new)}").ok
 
-    suspend fun prepareOta(report: (String) -> Unit): Pair<File, String>? = withContext(Dispatchers.IO) {
+    private fun otaFailure(output: String): String = when {
+        output.contains("OTA already processed") -> s(if (platform == Platform.HAWI) R.string.err_ota_duplicate_hawi else R.string.err_ota_duplicate_canoe)
+        output.contains("OTA source changed") -> s(R.string.err_ota_source_changed)
+        else -> s(if (platform == Platform.HAWI) R.string.err_ota_patch_hawi else R.string.err_ota_patch_canoe, output.lineSequence().lastOrNull { it.isNotBlank() }.orEmpty().take(240))
+    }
+
+    suspend fun prepareOta(report: (String) -> Unit): Pair<File, String> = withContext(Dispatchers.IO) {
         val out = File(nativeDir, "ota-prepared.efi")
         out.delete()
         val r = shell.run("sh ${q("$runtimeDir/app_backend.sh")} ota-prepare ${q(out.absolutePath)} $appUid")
         report(r.out + r.err)
         val hash = r.out.lines().lastOrNull { it.matches(Regex("[a-f0-9]{64}")) }
-        if (r.ok && out.length() > 0 && hash != null) out to hash else null
+        check(r.ok) { otaFailure(r.out + r.err) }
+        check(out.length() > 0 && hash != null) { s(R.string.err_ota_output) }
+        out to hash
     }
 
     suspend fun commitOta(file: File, hash: String, firstStage: Boolean, vendorBoot: Boolean): Step = withContext(Dispatchers.IO) {
+        val current = currentSlot()
+        val target = when (current) { "_a" -> "_b"; "_b" -> "_a"; else -> return@withContext Step(false, s(R.string.err_no_slot)) }
         val r = shell.run("sh ${q("$runtimeDir/app_backend.sh")} ota-install ${q(file.absolutePath)} ${q(hash)} ${if (firstStage) 1 else 0} ${if (vendorBoot) 1 else 0}")
-        Step(r.ok, if (r.ok) s(R.string.msg_ota_done, platform.repo) else r.err, r.out + r.err)
+        Step(r.ok, if (r.ok) s(if (platform == Platform.HAWI) R.string.msg_ota_done_hawi else R.string.msg_ota_done_canoe, target) else otaFailure(r.out + r.err), r.out + r.err)
     }
 
     suspend fun currentSlot(): String = withContext(Dispatchers.IO) {
@@ -380,7 +390,7 @@ class Device(private val shell: RootShell, private val nativeDir: File,
     suspend fun flashVulnAbl(abl: File): Step = withContext(Dispatchers.IO) {
         if (platform != Platform.CANOE) return@withContext Step(false, s(R.string.unsupported_platform))
         val r = shell.run("sh ${q("$runtimeDir/app_backend.sh")} install-abl ${q(abl.absolutePath)}")
-        Step(r.ok, if (r.ok) s(R.string.msg_vuln_abl_flashed, platform.repo) else r.err, r.out)
+        Step(r.ok, if (r.ok) s(R.string.msg_vuln_abl_flashed, "abl${currentSlot()}") else r.err, r.out)
     }
 
 

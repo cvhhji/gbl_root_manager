@@ -446,7 +446,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun openDeploy(fromSettings: Boolean) = viewModelScope.launch {
         if (_ui.value.busy) return@launch
         if (_ui.value.deploy != null) { update { copy(screen = Screen.MAIN) }; return@launch }
-        update { copy(screen = Screen.MAIN, busy = true, deploy = DeployUi(), message = s(R.string.deploy_probing)) }
+        update { copy(screen = Screen.MAIN, busy = true, deploy = DeployUi(), message = s(if (device.platform == Platform.HAWI) R.string.deploy_probing_hawi else R.string.deploy_probing)) }
         try {
             val clean = !device.efispHasMz()
             val input = device.currentAblFile()
@@ -474,8 +474,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             "application/octet-stream"))
     }
 
-    fun pickDeployVulnAbl() = update {
-        copy(prompt = Prompt(
+    fun pickDeployVulnAbl() {
+        if (!::device.isInitialized || device.platform != Platform.CANOE || _ui.value.busy) return
+        update { copy(prompt = Prompt(
             title = s(R.string.confirm_model_title),
             body = s(R.string.confirm_model_body),
             confirm = s(R.string.confirm_pick),
@@ -484,7 +485,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 update {
                     copy(requestFile = FileRequest(FileRequest.Kind.ABL_VULN, "*/*"))
                 }
-            }))
+            })) }
     }
 
     fun usePartitionCurrent() = viewModelScope.launch {
@@ -496,6 +497,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun downloadVulnAbl() = viewModelScope.launch {
+        if (!::device.isInitialized || device.platform != Platform.CANOE || _ui.value.busy) return@launch
         update { copy(busy = true, message = s(R.string.busy_download)) }
         val f = device.fetchRepoAbl()
         if (f == null) {
@@ -558,7 +560,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         update { copy(requestFile = null) }
         if (uri == null) return@launch
         val name = when (kind) {
-            FileRequest.Kind.ABL_CURRENT -> "deploy_current.abl"
+            FileRequest.Kind.ABL_CURRENT -> "deploy_current.img"
             FileRequest.Kind.ABL_VULN -> "deploy_vuln.abl"
             FileRequest.Kind.PATCHED_EFI -> "deploy_boot.efi"
             FileRequest.Kind.EFI -> "staged.efi"
@@ -596,7 +598,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun requestDeploy() {
         val state = _ui.value
         if (state.busy || !state.rootGranted) return
-        val paths = if (device.platform == Platform.HAWI) "UefiSecApp → qmcs / persist/efisp" else "ABL → raw efisp / persist/efisp"
+        val paths = s(if (device.platform == Platform.HAWI) R.string.install_path_hawi else R.string.install_path_canoe)
         val patches = listOfNotNull(if (state.firstStage) "first-stage" else null, if (state.vendorBoot) "vendor_boot" else null).joinToString("、")
         update { copy(prompt = Prompt(s(R.string.full_install_title),
             s(R.string.full_install_confirm, state.info["slot"].orEmpty(), paths, patches.ifEmpty { s(R.string.none_selected) }),
@@ -614,7 +616,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         if (ui.slotVulnerable == null) {
-            update { copy(message = s(R.string.deploy_probing)) }
+            update { copy(message = s(if (device.platform == Platform.HAWI) R.string.deploy_probing_hawi else R.string.deploy_probing)) }
             return
         }
         if (ui.slotVulnerable == false &&
@@ -649,7 +651,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         syncSystemEntries()
         if (operationFailed) return
         if (device.platform == Platform.HAWI && !step(R.string.stage_entry) { device.prepareEntry() }) return
-        if (ui.slotVulnerable == false) {
+        if (device.platform == Platform.CANOE && ui.slotVulnerable == false) {
             val candidate = deployVulnFile!!
             val probe = device.probeGbl(candidate)
             logStep(probe)
@@ -659,7 +661,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (operationFailed) return
         val lines = device.readEntries().orEmpty()
         update {
-            copy(phase = Phase.READY, busy = false, message = s(R.string.deploy_done),
+            copy(phase = Phase.READY, busy = false, message = s(if (device.platform == Platform.CANOE && ui.efispClean) R.string.fresh_canoe_done else R.string.deploy_done),
                 entries = lines.mapNotNull { BootEntry.parse(it) },
                 deploy = deploy?.copy(done = true))
         }
@@ -788,19 +790,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun requestOtaUpdate() = update {
-        copy(prompt = Prompt(
+    fun requestOtaUpdate() {
+        val state = _ui.value
+        if (state.busy || !state.rootGranted || !::device.isInitialized) return
+        val target = when (state.info["slot"]) { "_a" -> "_b"; "_b" -> "_a"; else -> return }
+        val patches = listOfNotNull(if (state.firstStage) "first-stage" else null, if (state.vendorBoot) "vendor_boot" else null).joinToString("、")
+        update { copy(prompt = Prompt(
             title = s(R.string.ota_title),
-            body = s(R.string.ota_body),
+            body = s(if (device.platform == Platform.HAWI) R.string.ota_body_hawi else R.string.ota_body_canoe, target, patches.ifEmpty { s(R.string.none_selected) }),
             confirm = s(R.string.ota_run),
             dismiss = s(R.string.btn_cancel),
-            onConfirm = { runOtaUpdate() }))
+            onConfirm = { runOtaUpdate() })) }
     }
 
     private suspend fun runOtaUpdate() = operate { runOtaUpdateBody() }
 
     private suspend fun runOtaUpdateBody() {
-        val prepared = device.prepareOta(::logOutput) ?: run { fail(s(R.string.deploy_err_patch)); return }
+        val prepared = device.prepareOta(::logOutput)
         val signed = signedSource(prepared.first)
         if (signed == null || !prepareComponents()) { fail(s(R.string.sb_msg_aborted)); return }
         val result = device.commitOta(signed, prepared.second, _ui.value.firstStage, _ui.value.vendorBoot)
@@ -1004,7 +1010,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun requestUpdateComponents() {
         if (_ui.value.busy || !_ui.value.rootGranted) return
-        update { copy(prompt = Prompt(s(R.string.sys_update_title), s(R.string.components_confirm),
+        update { copy(prompt = Prompt(s(R.string.sys_update_title), s(if (device.platform == Platform.HAWI) R.string.components_confirm_hawi else R.string.components_confirm_canoe),
             s(R.string.sys_update_btn), s(R.string.btn_cancel), onConfirm = { runSystemUpdate() })) }
     }
 

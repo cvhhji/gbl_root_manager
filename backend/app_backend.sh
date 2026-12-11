@@ -14,6 +14,7 @@ WORK=
 die() { printf '%s\n' "$*" >&2; exit 1; }
 trace() { printf '[%s][%s] %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$PLATFORM" "$*"; }
 hash_file() { sha256sum "$1" | awk '{print $1}'; }
+image_bytes() { if [ -b "$1" ]; then blockdev --getsize64 "$1"; else stat -c %s "$1"; fi; }
 slot() { case "$(getprop ro.boot.slot_suffix)" in _a) echo _a ;; _b) echo _b ;; *) die 'Cannot determine current slot' ;; esac; }
 platform_check() {
   actual=$(getprop ro.soc.model | tr '[:lower:]' '[:upper:]')
@@ -221,7 +222,7 @@ config_unmount() {
 patch_loader() {
   input=$1 output=$2 owner=${3:-0}
   case "$owner" in '' | *[!0-9]*) die 'Invalid owner' ;; esac
-  trace "Loader input: $input, bytes=$(stat -c %s "$input"), sha256=$(hash_file "$input")"
+  trace "Loader input: $input, bytes=$(image_bytes "$input"), sha256=$(hash_file "$input")"
   mkdir "$WORK/extract"
   "$BINDIR/extractfv" -o "$WORK/extract" -v "$input"
   trace "Extracted LinuxLoader.efi: bytes=$(stat -c %s "$WORK/extract/LinuxLoader.efi"), sha256=$(hash_file "$WORK/extract/LinuxLoader.efi")"
@@ -238,6 +239,7 @@ inspect() {
     if [ -s "$DEST/$name" ]; then printf '%s=1\n' "$name"; else printf '%s=0\n' "$name"; fi
   done
   if [ "$PLATFORM" = hawi ]; then
+    menu_mount
     if [ -s /mnt/vendor/qmcs/EFI/Boot/bds.efi ] || [ -s /mnt/vendor/qmcs/EFI/Boot/BootMenu.efi ]; then printf 'menu=1\n'; else printf 'menu=0\n'; fi
     "$BINDIR/hawi_ta" --menu-path "$BY/uefisecapp$(slot)" 2>/dev/null | sed 's/^/entry=/' || true
   else
@@ -363,12 +365,12 @@ ota_input() {
     [ -b "$input" ] || input=$BY/abl$target
   else
     input=$BY/abl$target
-    if [ -s "$DEST/boot.efi" ] && cmp -s "$BY/abl$current" "$input"; then die 'This OTA was already processed'; fi
+    if [ -s "$DEST/boot.efi" ] && cmp -s "$BY/abl$current" "$input"; then die 'Canoe OTA already processed: current and target ABL match'; fi
   fi
   [ -b "$input" ] || die 'OTA loader partition missing'
   input_hash=$(hash_file "$input")
   marker=$BASE/ota-$PLATFORM-$target
-  if [ -f "$marker" ] && [ "$(cat "$marker")" = "$input_hash" ]; then die 'This OTA was already processed'; fi
+  if [ -f "$marker" ] && [ "$(cat "$marker")" = "$input_hash" ]; then die "$PLATFORM OTA already processed: target loader matches the previous operation"; fi
 }
 ota_prepare() {
   ota_input

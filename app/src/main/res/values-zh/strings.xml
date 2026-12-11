@@ -30,7 +30,7 @@
     <string name="deploy_title">部署</string>
     <string name="deploy_settings_hint">根据识别的平台安装或更新启动组件，保留已有配置。</string>
     <string name="deploy_settings_entry">重新部署</string>
-    <string name="deploy_section_current">当前系统的加载器镜像</string>
+    <string name="deploy_section_current">当前系统的 ABL 镜像</string>
     <string name="deploy_section_android_esp">当前系统的 android_esp 镜像</string>
     <string name="deploy_pick_android_esp">选择 android_esp.img</string>
     <string name="deploy_section_vuln">存在 efisp 漏洞的 ABL</string>
@@ -93,7 +93,6 @@
     <string name="err_name_chars">文件名只能包含英文字母、点和下划线</string>
 
     <string name="ota_title">OTA 后操作</string>
-    <string name="ota_body">请在 OTA 安装完成后、重启前执行。修补另一槽系统加载器并更新 boot.efi、菜单和已选择的 first-stage/vendor_boot 补丁。Canoe 保留可用 ABL 入口，Hawi 修补目标槽 UefiSecApp，已有文件会备份。</string>
     <string name="ota_run">执行 OTA 后刷写</string>
     <string name="ota_busy">正在执行 OTA 后刷写…</string>
     <string name="ota_btn">OTA 后操作</string>
@@ -107,17 +106,13 @@
     <string name="msg_marker_written">已写入初始化标记</string>
     <string name="err_no_persist_addr">无法推算 persist 的 (d,p) 地址</string>
     <string name="err_persist_not_mounted">persist 未挂载到 %1$s</string>
-    <string name="msg_bds_flashed">BDS 已刷入 efisp</string>
+    <string name="msg_bds_flashed">BDS 已刷入 efisp 分区，工具已更新</string>
     <string name="msg_vuln_found">检测到 efisp 漏洞</string>
     <string name="msg_vuln_absent">该 ABL 不含 efisp 漏洞</string>
     <string name="msg_boot_efi_written">boot.efi 已生成</string>
     <string name="err_no_slot">无法识别当前槽位</string>
     <string name="msg_vuln_abl_flashed">漏洞 ABL 已刷入 %1$s</string>
-    <string name="err_ota_duplicate">当前槽与目标槽 ABL 相同且 boot.efi 已存在，疑似已处理过，拒绝重复刷写</string>
-    <string name="err_ota_patch">目标槽 ABL 补丁失败：%1$s</string>
     <string name="err_boot_efi_write">写入 boot.efi 失败：%1$s</string>
-    <string name="msg_ota_skip_copy">目标槽 ABL 带 efisp 漏洞，已跳过槽位复制；boot.efi/BDS 已更新</string>
-    <string name="msg_ota_done">已完成 %1$s 的 OTA 后修补与读回校验</string>
 
     <string name="log_asset_missing">警告：assets 缺少 %1$s（运行 refresh_assets.sh 补齐）</string>
     <string name="log_root_ok">root 可用</string>
@@ -127,7 +122,7 @@
     <string name="log_already_mounted">容器已挂载，跳过</string>
     <string name="log_marker_skip">检测到初始化标记，跳过首次启动流程</string>
     <string name="log_marker_unreadable">初始化标记存在但 ENTRIES.CFG 不可读</string>
-    <string name="err_efisp_bounds">无法读取 efisp 分区边界（sysfs）</string>
+    <string name="err_efisp_bounds">无法读取 persist 挂载状态或菜单配置容量</string>
     <string name="err_copy_failed">复制 %1$s 失败：%2$s</string>
 
     <string name="settings">设置</string>
@@ -186,8 +181,8 @@
     <string name="not_installed">未安装</string>
     <string name="menu_config">菜单配置</string>
     <string name="full_install_title">安装与修补</string>
-    <string name="install_path_hawi">android_esp → boot.efi，UefiSecApp → qmcs 菜单，工具与配置 → efisp。</string>
-    <string name="install_path_canoe">当前系统加载器 → boot.efi，BDS → raw efisp，工具与配置 → persist/efisp。</string>
+    <string name="install_path_hawi">android_esp 生成 boot.efi；BDS 写入 qmcs 目录（EFI/Boot/bds.efi）；修补本槽 UefiSecApp 入口。工具与配置放在 persist/efisp。</string>
+    <string name="install_path_canoe">当前系统 ABL 生成 boot.efi；BDS 刷入 efisp 分区。启动文件、工具与配置放在 persist/efisp，按需恢复匹配的旧版 ABL 入口。</string>
     <string name="read_partition">读取当前分区</string>
     <string name="import_image">导入官方镜像</string>
     <string name="import_abl">选择旧版 ABL</string>
@@ -199,9 +194,8 @@
     <string name="full_install_run">安装或更新整套组件</string>
     <string name="maintenance_title">后续管理</string>
     <string name="components_title">更新菜单与工具</string>
-    <string name="components_hawi">更新 qmcs 中的 BDS 和 efisp 工具</string>
-    <string name="components_canoe">更新 raw efisp 中的 BDS 和启动工具</string>
-    <string name="ota_short">系统 OTA 完成后、重启之前执行</string>
+    <string name="components_hawi">BDS 写入 qmcs 目录；工具更新到 persist/efisp/tools</string>
+    <string name="components_canoe">BDS 刷入 efisp 分区；工具更新到 persist/efisp/tools</string>
     <string name="entry_short">重新修补当前槽位的 UefiSecApp</string>
     <string name="partition_tools">单独修补分区</string>
     <string name="current_slot">当前槽 %1$s</string>
@@ -238,16 +232,15 @@
     <string name="none_selected">未选择</string>
     <string name="stage_first">修补 first-stage</string>
     <string name="stage_vendor">修补 vendor_boot</string>
-    <string name="stage_qmcs">更新 qmcs 菜单与工具</string>
-    <string name="stage_bds">刷入 BDS 并更新工具</string>
+    <string name="stage_qmcs">BDS 写入 qmcs 目录并更新工具</string>
+    <string name="stage_bds">BDS 刷入 efisp 分区并更新工具</string>
     <string name="stage_loader">部署 boot.efi</string>
     <string name="stage_config">同步菜单配置</string>
     <string name="stage_entry">修补 UefiSecApp 入口</string>
     <string name="stage_abl">刷入匹配的旧版 ABL</string>
     <string name="entry_done">UefiSecApp 入口已修补并校验</string>
     <string name="entry_confirm">备份并修补当前槽 UefiSecApp，使其加载已安装的 qmcs 菜单。</string>
-    <string name="components_confirm">更新菜单和附带工具，保留 boot.efi、已有启动项和配置。</string>
-    <string name="msg_qmcs_updated">qmcs 菜单与 efisp 工具已更新</string>
+    <string name="msg_qmcs_updated">BDS 已写入 qmcs 目录，efisp 工具已更新</string>
     <string name="rollback_done">操作未完成，改动已恢复，备份已保留</string>
     <string name="rollback_failed">恢复未完成，请保留备份并查看完整日志</string>
     <string name="operation_committed">操作完成，改动已提交，备份已保留</string>
@@ -255,4 +248,25 @@
     <string name="entries_import">导入已有启动项</string>
     <string name="entries_import_done">已有启动项已导入</string>
     <string name="fresh_canoe_done">首次安装完成。请按模块原有流程进入 Recovery 格式化数据，再恢复 root 后使用本应用完成管理；应用不会自动格式化。</string>
+    <string name="ota_body_canoe">系统 OTA 安装完成后、重启前执行。读取目标槽 %1$s 的新 ABL 生成 boot.efi，将 BDS 刷入 efisp 分区并更新 persist/efisp；目标 ABL 无法加载 efisp 时，将当前槽可用的 ABL 复制到目标槽。附加修补：%2$s。会备份、读回校验并检查重复处理。</string>
+    <string name="ota_body_hawi">系统 OTA 安装完成后、重启前执行。读取目标槽 %1$s 的 android_esp 生成 boot.efi，直接修补该槽原有的 UefiSecApp，将 BDS 写入 qmcs 目录（EFI/Boot/bds.efi），并更新 persist/efisp。附加修补：%2$s。会备份并读回校验，应用保留重复处理检查。</string>
+    <string name="ota_short_canoe">OTA 后恢复目标槽 ABL 入口并更新 efisp</string>
+    <string name="ota_short_hawi">OTA 后修补目标槽 UefiSecApp 并更新 qmcs</string>
+    <string name="msg_ota_done_canoe">Canoe 目标槽 %1$s 处理完成，BDS 已刷入 efisp 分区，boot.efi 已更新并读回校验</string>
+    <string name="msg_ota_done_hawi">Hawi 目标槽 %1$s 的 UefiSecApp 已修补，BDS 已写入 qmcs 目录，boot.efi 已更新并读回校验</string>
+    <string name="err_ota_duplicate_canoe">本次 Canoe OTA 已处理，或两槽 ABL 已相同。已阻止重复操作，避免使用旧 ABL 再次生成 boot.efi。</string>
+    <string name="err_ota_duplicate_hawi">应用已处理目标槽的这份系统加载器；该次 Hawi OTA 无需重复执行。</string>
+    <string name="err_ota_patch_canoe">Canoe 目标槽 ABL 或 efisp 更新失败：%1$s</string>
+    <string name="err_ota_patch_hawi">Hawi 目标槽 android_esp、UefiSecApp 或 qmcs 更新失败：%1$s</string>
+    <string name="err_ota_source_changed">目标槽加载器在准备后发生变化，请重新检查 OTA 状态。</string>
+    <string name="err_ota_output">未能生成完整的 OTA 修补结果，请查看完整日志。</string>
+    <string name="deploy_probing_hawi">正在检查 android_esp、UefiSecApp 与 qmcs…</string>
+    <string name="components_confirm_canoe">将 BDS 刷入 efisp 分区，并更新 persist/efisp/tools 中的工具。保留 boot.efi、已有启动项和配置。</string>
+    <string name="components_confirm_hawi">将 BDS 写入 qmcs 目录（EFI/Boot/bds.efi），并更新 persist/efisp/tools 中的工具。保留 boot.efi、已有启动项和配置。</string>
+    <string name="entry_state_bds">已指向 qmcs/EFI/Boot/bds.efi</string>
+    <string name="entry_state_legacy">使用旧 qmcs/EFI/Boot/BootMenu.efi 入口</string>
+    <string name="entry_state_none">未修补菜单入口</string>
+    <string name="entry_state_unknown">无法确认入口状态</string>
+    <string name="bds_location_canoe">BDS 刷入 efisp 分区</string>
+    <string name="bds_location_hawi">BDS 写入 qmcs 目录</string>
 </resources>

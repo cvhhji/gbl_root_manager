@@ -158,9 +158,14 @@ private fun ManagementScreen(state: UiState, vm: AppViewModel, modifier: Modifie
             item {
                 Panel(stringResource(R.string.installed_components), Icons.Rounded.Verified) {
                     StatusRow("boot.efi", stringResource(if (state.info["boot.efi"] == "1") R.string.file_present else R.string.not_installed), state.info["boot.efi"] == "1")
-                    StatusRow(if (hawi) "qmcs / BDS" else "raw efisp / BDS", stringResource(if (state.info["menu"] == "1") R.string.file_present else R.string.not_installed), state.info["menu"] == "1")
+                    StatusRow(stringResource(if (hawi) R.string.bds_location_hawi else R.string.bds_location_canoe), stringResource(if (state.info["menu"] == "1") R.string.file_present else R.string.not_installed), state.info["menu"] == "1")
                     StatusRow(stringResource(R.string.menu_config), stringResource(if (state.info["settings.fat"] == "1") R.string.file_present else R.string.not_installed), state.info["settings.fat"] == "1")
-                    if (hawi) StatusRow("UefiSecApp", state.info["entry"].orEmpty().ifEmpty { "—" })
+                    if (hawi) StatusRow("UefiSecApp", stringResource(when (state.info["entry"]) {
+                        "bds" -> R.string.entry_state_bds
+                        "legacy" -> R.string.entry_state_legacy
+                        "none" -> R.string.entry_state_none
+                        else -> R.string.entry_state_unknown
+                    }))
                 }
             }
             item { DeploymentPanel(state, vm) }
@@ -168,7 +173,7 @@ private fun ManagementScreen(state: UiState, vm: AppViewModel, modifier: Modifie
                 Panel(stringResource(R.string.maintenance_title), Icons.Rounded.Tune) {
                     ActionRow(stringResource(R.string.components_title), stringResource(if (hawi) R.string.components_hawi else R.string.components_canoe), Icons.Rounded.SystemUpdateAlt, !state.busy && state.info["boot.efi"] == "1") { vm.requestUpdateComponents() }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    ActionRow(stringResource(R.string.ota_btn), stringResource(R.string.ota_short), Icons.Rounded.SwapHoriz, !state.busy && state.info["boot.efi"] == "1") { vm.requestOtaUpdate() }
+                    ActionRow(stringResource(R.string.ota_btn), stringResource(if (hawi) R.string.ota_short_hawi else R.string.ota_short_canoe), Icons.Rounded.SwapHoriz, !state.busy && state.info["boot.efi"] == "1") { vm.requestOtaUpdate() }
                     if (hawi) {
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         ActionRow(stringResource(R.string.stage_entry), stringResource(R.string.entry_short), Icons.Rounded.Login, !state.busy && state.info["menu"] == "1") { vm.requestRepairEntry() }
