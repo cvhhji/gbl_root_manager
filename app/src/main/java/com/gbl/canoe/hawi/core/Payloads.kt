@@ -33,7 +33,7 @@ object Payloads {
             }
         }
         File(stage, "SHA256SUMS").writeText(sums.toString())
-        val root = "/data/adb/efi-manager/payloads/${platform.id}/$digest"
+        val root = File(app.filesDir, "runtime/payloads/${platform.id}/$digest").absolutePath
         val script = "umask 077; mkdir -p ${q(root)} && cp -R ${q(stage.absolutePath)}/. ${q(root)}/ && " +
             "chown -R 0:0 ${q(root)} && chmod 0700 ${q(root)} && chmod 0755 ${q(root)}/bin/* && " +
             "chcon -R u:object_r:system_file:s0 ${q(root)}/bin && cd ${q(root)} && sha256sum -c SHA256SUMS && sh app_backend.sh platform-check"

@@ -18,6 +18,9 @@ class Device(private val shell: RootShell, private val nativeDir: File,
              val platform: Platform, private val runtimeDir: String) {
 
     private val res = context.resources
+    private val MNT = File(context.filesDir, "runtime/config").absolutePath
+    private val CONFIG_ENTRIES = "$MNT/CONFIG/ENTRIES.CFG"
+    private val INIT_MARKER = "$MNT/CONFIG/INITIALIZED"
     private var originalOutput: File? = null
     private var originalsExported = false
 
@@ -29,12 +32,9 @@ class Device(private val shell: RootShell, private val nativeDir: File,
         const val PERSIST_MNT = "/mnt/vendor/persist"
         const val EFISP_DIR = "$PERSIST_MNT/efisp"
         const val ENTRIES_PATH = "$PERSIST_MNT/ENTRIES.CFG"
-        const val MNT = "/data/adb/efi-manager/config"
-        const val CONFIG_ENTRIES = "$MNT/CONFIG/ENTRIES.CFG"
 
 
 
-        const val INIT_MARKER = "$MNT/CONFIG/INITIALIZED"
         const val INIT_MARKER_VALUE = "zaomi-efi-manager-v1"
 
         const val BOOT_PATH = "\\efisp\\boot.efi"
@@ -78,11 +78,6 @@ class Device(private val shell: RootShell, private val nativeDir: File,
     suspend fun archiveLoaderInput(input: File): Step = withContext(Dispatchers.IO) {
         val name = (if (platform == Platform.HAWI) "android_esp" else "abl") + currentSlot() + ".img"
         val r = shell.run("sh ${q("$runtimeDir/app_backend.sh")} archive-input ${q(input.absolutePath)} ${q(name)}")
-        Step(r.ok, r.err, r.out)
-    }
-
-    suspend fun cleanupLegacyBackups(): Step = withContext(Dispatchers.IO) {
-        val r = shell.run("sh ${q("$runtimeDir/app_backend.sh")} cleanup-legacy-backups")
         Step(r.ok, r.err, r.out)
     }
 

@@ -3,13 +3,13 @@ set -eu
 umask 077
 ROOT=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
 export MODDIR=$ROOT MODPATH=$ROOT BINDIR=$ROOT/bin
-BASE=/data/adb/efi-manager
+BASE=$(CDPATH= cd -- "$ROOT/../../.." && pwd)
 PERSIST=/mnt/vendor/persist
 DEST=$PERSIST/efisp
 CONFIG=$DEST/settings.fat
 MNT=$BASE/config
 BY=/dev/block/by-name
-LOCK=$BASE/operation.lock
+LOCK=/dev/gbl-root-operation.lock
 WORK=
 die() { printf '%s\n' "$*" >&2; exit 1; }
 trace() { printf '[%s][%s] %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$PLATFORM" "$*"; }
@@ -48,13 +48,6 @@ save_original() (
   chown "$owner:$owner" "$destination"
   trace "Original image prepared: $name, sha256=$before"
 )
-cleanup_legacy_backups() {
-  legacy=$BASE/backups
-  [ ! -e "$legacy" ] && [ ! -L "$legacy" ] && return 0
-  [ -d "$legacy" ] && [ ! -L "$legacy" ] || die 'Unexpected legacy backup path'
-  [ "$(readlink -f "$legacy")" = "$(readlink -f "$BASE")/backups" ] || die 'Unexpected legacy backup location'
-  rm -rf -- "$legacy"
-}
 platform_check() {
   actual=$(getprop ro.soc.model | tr '[:lower:]' '[:upper:]')
   actual=${actual%%-*}
@@ -421,7 +414,7 @@ ota_input() {
   fi
   [ -b "$input" ] || die 'OTA loader partition missing'
   input_hash=$(hash_file "$input")
-  marker=$BASE/ota-$PLATFORM-$target
+  if [ "$PLATFORM" = canoe ]; then marker=$DEST/.ota-canoe-$target; else marker=$BASE/ota-hawi-$target; fi
   if [ -f "$marker" ] && [ "$(cat "$marker")" = "$input_hash" ]; then die "$PLATFORM OTA already processed: target loader matches the previous operation"; fi
 }
 ota_prepare() {
@@ -452,6 +445,7 @@ ota_install() {
   sync
 }
 [ "$(id -u)" = 0 ] || die 'Root permission is required'
+case "$BASE" in /data/user/[0-9]*/com.gbl.canoe.hawi/files/runtime | /data/data/com.gbl.canoe.hawi/files/runtime) ;; *) die 'Invalid application runtime directory' ;; esac
 platform_check
 if [ "${1:-}" = platform-check ]; then printf '%s\n' "$PLATFORM"; exit 0; fi
 if [ "${1:-}" = inspect ]; then inspect; exit 0; fi
@@ -467,7 +461,6 @@ acquire
 command=$1
 shift
 case "$command" in
-  cleanup-legacy-backups) cleanup_legacy_backups ;;
   archive-input) save_original "$2" "$1" ;;
   legacy-records)
     if [ "$PLATFORM" = hawi ]; then

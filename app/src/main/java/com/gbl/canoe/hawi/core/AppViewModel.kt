@@ -208,8 +208,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         update { copy(rootGranted = true) }
         try {
             if (!::device.isInitialized) installAssets(context)
-            val cleanup = device.cleanupLegacyBackups()
-            check(cleanup.ok) { cleanup.message }
             refreshInfo()
             containerBytes = device.containerBytes() ?: error(s(R.string.err_efisp_bounds))
             log(s(R.string.session_platform, device.platform.repo, _ui.value.info["slot"].orEmpty()))
