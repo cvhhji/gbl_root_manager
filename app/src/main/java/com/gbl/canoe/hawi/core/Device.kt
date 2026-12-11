@@ -95,7 +95,7 @@ class Device(private val shell: RootShell, private val nativeDir: File,
         sh("sh ${q("$runtimeDir/app_backend.sh")} rename ${q(old)} ${q(new)}").ok
 
     private fun otaFailure(output: String): String = when {
-        output.contains("OTA already processed") -> s(if (platform == Platform.HAWI) R.string.err_ota_duplicate_hawi else R.string.err_ota_duplicate_canoe)
+        platform == Platform.CANOE && output.contains("Canoe OTA already processed") -> s(R.string.err_ota_duplicate_canoe)
         output.contains("OTA source changed") -> s(R.string.err_ota_source_changed)
         else -> s(if (platform == Platform.HAWI) R.string.err_ota_patch_hawi else R.string.err_ota_patch_canoe, output.lineSequence().lastOrNull { it.isNotBlank() }.orEmpty().take(240))
     }

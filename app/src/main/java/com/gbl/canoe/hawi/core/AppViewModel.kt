@@ -430,10 +430,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val input = device.currentAblFile()
             val vulnerable = input?.let { device.probeGbl(it).also(::logStep).ok }
             update { copy(deploy = deploy?.copy(efispClean = clean, slotVulnerable = vulnerable)) }
-            if (device.bootEfiExists()) {
-                val installed = device.readRootFile("${Device.EFISP_DIR}/boot.efi", File(nativeDir, "installed-loader.efi"))
-                if (installed != null) acceptPatchedEfi(installed, s(R.string.installed_loader))
-            } else if (device.platform == Platform.HAWI && input != null) {
+            if (input != null) {
                 acceptCurrentAbl(input, s(R.string.deploy_from_partition))
             }
             if (device.platform == Platform.CANOE && vulnerable == false) {
@@ -468,10 +465,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun usePartitionCurrent() = viewModelScope.launch {
         val source = device.currentAblFile() ?: return@launch
-        if (device.platform == Platform.HAWI) { acceptCurrentAbl(source, s(R.string.deploy_from_partition)); return@launch }
-        update { copy(prompt = Prompt(title = s(R.string.stock_source_title),
-            body = s(R.string.stock_source_body), confirm = s(R.string.btn_ok), dismiss = s(R.string.btn_cancel),
-            onConfirm = { acceptCurrentAbl(source, s(R.string.deploy_from_partition)) })) }
+        acceptCurrentAbl(source, s(R.string.deploy_from_partition))
     }
 
     fun downloadVulnAbl() = viewModelScope.launch {

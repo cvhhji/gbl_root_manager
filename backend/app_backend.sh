@@ -331,7 +331,7 @@ prepare_entry() {
   write_block "$WORK/uefisecapp.img" "$BY/uefisecapp$current"
 }
 remove_obsolete() {
-  for file in "$DEST/secure_fastboot.efi" "$DEST/.ota-hawi_a" "$DEST/.ota-hawi_b"; do
+  for file in "$DEST/secure_fastboot.efi" "$DEST/.ota-hawi_a" "$DEST/.ota-hawi_b" "$BASE/ota-hawi-_a" "$BASE/ota-hawi-_b"; do
     [ -e "$file" ] || continue
     backup_file "$file"
     rm -f "$file"
@@ -408,12 +408,23 @@ ota_input() {
     [ -b "$input" ] || input=$BY/abl$target
   else
     input=$BY/abl$target
-    if [ -s "$DEST/boot.efi" ] && cmp -s "$BY/abl$current" "$input"; then die 'Canoe OTA already processed: current and target ABL match'; fi
   fi
   [ -b "$input" ] || die 'OTA loader partition missing'
   input_hash=$(hash_file "$input")
-  if [ "$PLATFORM" = canoe ]; then marker=$DEST/.ota-canoe-$target; else marker=$BASE/ota-hawi-$target; fi
-  if [ -f "$marker" ] && [ "$(cat "$marker")" = "$input_hash" ]; then die "$PLATFORM OTA already processed: target loader matches the previous operation"; fi
+  trace "OTA loader source: target=$target, sha256=$input_hash"
+  if [ "$PLATFORM" = canoe ] && [ -s "$DEST/boot.efi" ]; then
+    marker=$DEST/.ota-canoe-$target
+    if [ -f "$marker" ] && [ "$(awk -F '|' '$1 == "v2" && NF == 3 && $2 != $3 { print $3 }' "$marker")" = "$input_hash" ]; then
+      die 'Canoe OTA already processed: target ABL is the recorded replacement'
+    fi
+    if cmp -s "$BY/abl$current" "$input"; then
+      "$BINDIR/extractfv" -o "$WORK/duplicate-probe" "$input"
+      "$BINDIR/patch_abl" "$WORK/duplicate-probe/LinuxLoader.efi" "$WORK/duplicate-probe.efi" >"$WORK/duplicate-probe.log" 2>&1
+      if ! grep -q 'Warning: Failed to patch ABL GBL' "$WORK/duplicate-probe.log"; then
+        die 'Canoe OTA already processed: both slots contain the efisp entry ABL'
+      fi
+    fi
+  fi
 }
 ota_prepare() {
   ota_input
@@ -438,8 +449,13 @@ ota_install() {
     fi
   fi
   if [ "${3:-0}:${4:-0}" != 0:0 ]; then patch_partitions "${3:-0}" "${4:-0}" "$target"; fi
-  backup_file "$marker"
-  printf '%s\n' "$input_hash" >"$marker"
+  if [ "$PLATFORM" = canoe ]; then
+    marker=$DEST/.ota-canoe-$target
+    backup_file "$marker"
+    result_hash=$(hash_file "$input")
+    printf 'v2|%s|%s\n' "$input_hash" "$result_hash" >"$marker"
+    trace "Canoe OTA record: source_sha256=$input_hash, target_sha256=$result_hash"
+  fi
   sync
 }
 [ "$(id -u)" = 0 ] || die 'Root permission is required'

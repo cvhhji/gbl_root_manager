@@ -36,7 +36,7 @@
     <string name="deploy_section_vuln">存在 efisp 漏洞的 ABL</string>
     <string name="deploy_pick_abl">选择 abl.elf/img</string>
     <string name="deploy_pick_patched">选择已修补的 boot.efi</string>
-    <string name="deploy_from_partition">从分区获取</string>
+    <string name="deploy_from_partition">读取当前分区</string>
     <string name="deploy_cloud">获取匹配 ABL</string>
     <string name="deploy_repo_label">匹配的旧版 ABL</string>
     <string name="deploy_bundled_label">应用内置旧版 ABL</string>
@@ -136,8 +136,6 @@
     <string name="patch_first_stage">first-stage（init_boot）</string>
     <string name="patch_vendor_boot">vendor_boot</string>
     <string name="patch_done">修补与读回校验完成</string>
-    <string name="stock_source_title">确认原版加载器</string>
-    <string name="stock_source_body">当前槽位可能是此前替换的旧版 ABL。仅在它确实是当前系统的官方原版镜像时继续，否则请选择官方镜像文件。</string>
     <string name="tab_manage">管理</string>
     <string name="tab_entries">启动项</string>
     <string name="refresh_status">刷新状态</string>
@@ -157,7 +155,6 @@
     <string name="import_abl">选择旧版 ABL</string>
     <string name="more_sources">更多加载器来源</string>
     <string name="keep_loader_hint">用于保留或导入已完成修补的加载器</string>
-    <string name="installed_loader">已安装的 boot.efi</string>
     <string name="first_stage_hint">修补 Android 首次挂载阶段的校验,使修改过被avb校验的分区也可被挂载。兼容官方和root修补后的 init_boot。</string>
     <string name="vendor_hint">仅限一加设备：从恢复模块列表移除 oplus_secure_guard_new，并加入启动黑名单，阻止该模块加载。</string>
     <string name="full_install_run">安装或更新整套组件</string>
@@ -220,13 +217,12 @@
     <string name="entries_import_done">已有启动项已导入</string>
     <string name="fresh_canoe_done">首次安装完成。请按模块原有流程进入 Recovery 格式化数据，再恢复 root 后使用本应用完成管理；应用不会自动格式化。</string>
     <string name="ota_body_canoe">系统 OTA 安装完成后、重启前执行。读取目标槽 %1$s 的新 ABL 生成 boot.efi，将 BDS 刷入 efisp 分区并更新 persist/efisp；目标 ABL 无法加载 efisp 时，将当前槽可用的 ABL 复制到目标槽。附加修补：%2$s。会读回校验并检查重复处理。仅在备份开关开启时保存修补前镜像。</string>
-    <string name="ota_body_hawi">系统 OTA 安装完成后、重启前执行。读取目标槽 %1$s 的 android_esp 生成 boot.efi，直接修补该槽原有的 UefiSecApp，将 BDS 写入 qmcs 目录（EFI/Boot/bds.efi），并更新 persist/efisp。附加修补：%2$s。会读回校验，应用保留重复处理检查。仅在备份开关开启时保存修补前镜像。</string>
+    <string name="ota_body_hawi">系统 OTA 安装完成后、重启前执行。读取目标槽 %1$s 的 android_esp 生成 boot.efi，直接修补该槽原有的 UefiSecApp，将 BDS 写入 qmcs 目录（EFI/Boot/bds.efi），并更新 persist/efisp。附加修补：%2$s。写入后会读回校验。仅在备份开关开启时保存修补前镜像。</string>
     <string name="ota_short_canoe">OTA 后恢复目标槽 ABL 入口并更新 efisp</string>
     <string name="ota_short_hawi">OTA 后修补目标槽 UefiSecApp 并更新 qmcs</string>
     <string name="msg_ota_done_canoe">Canoe 目标槽 %1$s 处理完成，BDS 已刷入 efisp 分区，boot.efi 已更新并读回校验</string>
     <string name="msg_ota_done_hawi">Hawi 目标槽 %1$s 的 UefiSecApp 已修补，BDS 已写入 qmcs 目录，boot.efi 已更新并读回校验</string>
-    <string name="err_ota_duplicate_canoe">本次 Canoe OTA 已处理，或两槽 ABL 已相同。已阻止重复操作，避免使用旧 ABL 再次生成 boot.efi。</string>
-    <string name="err_ota_duplicate_hawi">应用已处理目标槽的这份系统加载器；该次 Hawi OTA 无需重复执行。</string>
+    <string name="err_ota_duplicate_canoe">目标槽 ABL 已替换为旧版，已阻止再次从旧 ABL 生成 boot.efi。其他分区可在“镜像修补”中单独处理；重新处理 OTA 前请先恢复目标槽对应系统的官方 ABL。</string>
     <string name="err_ota_patch_canoe">Canoe 目标槽 ABL 或 efisp 更新失败：%1$s</string>
     <string name="err_ota_patch_hawi">Hawi 目标槽 android_esp、UefiSecApp 或 qmcs 更新失败：%1$s</string>
     <string name="err_ota_source_changed">目标槽加载器在准备后发生变化，请重新检查 OTA 状态。</string>

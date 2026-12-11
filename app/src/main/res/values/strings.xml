@@ -36,7 +36,7 @@
     <string name="deploy_section_vuln">ABL with the efisp vulnerability</string>
     <string name="deploy_pick_abl">Choose abl.elf/img</string>
     <string name="deploy_pick_patched">Choose patched boot.efi</string>
-    <string name="deploy_from_partition">Read from partition</string>
+    <string name="deploy_from_partition">Read current partition</string>
     <string name="deploy_cloud">Get matching ABL</string>
     <string name="deploy_repo_label">Matching older ABL</string>
     <string name="deploy_bundled_label">Bundled older ABL</string>
@@ -136,8 +136,6 @@
     <string name="patch_first_stage">first-stage (init_boot)</string>
     <string name="patch_vendor_boot">vendor_boot</string>
     <string name="patch_done">Patched and verified</string>
-    <string name="stock_source_title">Confirm stock loader</string>
-    <string name="stock_source_body">The current slot may contain an older replacement ABL. Continue only if this is the official image for the running system. Otherwise select the official image file.</string>
     <string name="tab_manage">Manage</string>
     <string name="tab_entries">Entries</string>
     <string name="refresh_status">Refresh status</string>
@@ -157,7 +155,6 @@
     <string name="import_abl">Select older ABL</string>
     <string name="more_sources">More loader sources</string>
     <string name="keep_loader_hint">Keep or import a previously patched loader</string>
-    <string name="installed_loader">Installed boot.efi</string>
     <string name="first_stage_hint">Patches verification during Android first-stage mounting so modified AVB-verified partitions can be mounted. Supports stock and root-patched init_boot.</string>
     <string name="vendor_hint">OnePlus devices only: removes oplus_secure_guard_new from the recovery module list and adds it to the boot blacklist to prevent it from loading.</string>
     <string name="full_install_run">Install or update all components</string>
@@ -220,13 +217,12 @@
     <string name="entries_import_done">Installed entries imported</string>
     <string name="fresh_canoe_done">Fresh installation completed. Follow the module process to format data in Recovery, restore root, then continue in this app. The app does not format data automatically.</string>
     <string name="ota_body_canoe">Run after system OTA installation and before reboot. Generate boot.efi from the new ABL in target slot %1$s, flash BDS to the efisp partition and update persist/efisp. Copy the working current-slot ABL to the target only if its new ABL cannot load efisp. Additional patches: %2$s. Changes are verified by readback and checked for duplicate processing. Original images are saved only when backups are enabled.</string>
-    <string name="ota_body_hawi">Run after system OTA installation and before reboot. Generate boot.efi from android_esp in target slot %1$s, patch that slot’s own UefiSecApp, write BDS to the qmcs directory (EFI/Boot/bds.efi) and update persist/efisp. Additional patches: %2$s. Changes are verified by readback; the app also checks for duplicate processing. Original images are saved only when backups are enabled.</string>
+    <string name="ota_body_hawi">Run after system OTA installation and before reboot. Generate boot.efi from android_esp in target slot %1$s, patch that slot’s own UefiSecApp, write BDS to the qmcs directory (EFI/Boot/bds.efi) and update persist/efisp. Additional patches: %2$s. Writes are verified by readback. Original images are saved only when backups are enabled.</string>
     <string name="ota_short_canoe">Restore the target-slot ABL entry and update efisp after OTA</string>
     <string name="ota_short_hawi">Patch target-slot UefiSecApp and update qmcs after OTA</string>
     <string name="msg_ota_done_canoe">Canoe target slot %1$s processed; BDS flashed to the efisp partition, boot.efi updated and read back</string>
     <string name="msg_ota_done_hawi">Hawi target-slot %1$s UefiSecApp patched; BDS written to the qmcs directory, boot.efi updated and read back</string>
-    <string name="err_ota_duplicate_canoe">This Canoe OTA was already processed or both ABL slots match. Repeated processing was blocked to avoid regenerating boot.efi from an older ABL.</string>
-    <string name="err_ota_duplicate_hawi">The app already processed this target-slot loader; this Hawi OTA does not need to be processed again.</string>
+    <string name="err_ota_duplicate_canoe">The target ABL was already replaced with an older version. Regenerating boot.efi from it was blocked. Patch other partitions in Image patching, or restore the target slot’s official system ABL before processing its OTA again.</string>
     <string name="err_ota_patch_canoe">Canoe target-slot ABL or efisp update failed: %1$s</string>
     <string name="err_ota_patch_hawi">Hawi target-slot android_esp, UefiSecApp or qmcs update failed: %1$s</string>
     <string name="err_ota_source_changed">The target-slot loader changed after preparation. Check the OTA state again.</string>
