@@ -1,25 +1,66 @@
 # EFI Manager
 
-独立 Android root 应用，自动识别 Canoe（SM8845 / SM8850）与 Hawi（SM8950 / SM8975），用于部署和管理启动组件、启动项、OTA 保留、first-stage 与 vendor_boot 修补。无需预先安装模块。
+[English](README_en.md) · [下载 APK](https://github.com/cvhhji/gbl_root_manager/releases/latest) · [使用文档](https://github.com/cvhhji/gbl_root_manager/wiki)
 
-包名为 com.gbl.canoe.hawi，沿用固定正式版签名。首次识别的平台会保留到手动退出；部署和后续更新都在管理页面操作。日志可在应用内查看和导出。
+在手机上安装和管理 Canoe、Hawi 启动组件的 root 应用。可独立使用，也可管理模块已经部署的启动环境。作者：zaomi。
 
-管理页可切换安装、管理和镜像修补。安装按平台逐项显示加载器、BDS 和启动入口；Hawi 自动处理当前槽自身的 UefiSecApp。独立镜像修补的选项与完整安装和 OTA 处理分开，可写回所选分区或只生成文件。生成文件通过系统下载服务保存到 Download/GBLManager，按平台、时间和槽位分目录，写入后校验摘要，不覆盖此前结果。
+应用按芯片选择平台，第一次进入时识别，后续沿用本次结果；手动退出后重新识别。安装、日常管理和镜像修补都在“管理”页面，启动项和设置另有入口。
 
-设置中的“备份修补前镜像”默认关闭，开启后才将本次修改前的镜像保留在下载目录下对应平台的 Backups 文件夹。备份按读取时原样保存，支持保留 root 镜像。运行组件、配置挂载点和临时事务文件保存在应用私有目录，操作成功或恢复成功后清理事务文件；恢复失败时保留临时数据以便处理。应用与模块共用内存中的操作锁，Canoe 的另一槽处理状态保存在 persist/efisp，Hawi 的应用处理状态保存在应用私有目录。
+## 两个平台的区别
 
-组件状态位于管理入口下方；OTA 后处理与其附加修补选择在同一分组中。界面槽位统一显示 A、B，另一槽和 OTA 目标自动取当前槽的相反槽位。关于应用显示作者 zaomi，并可打开当前平台对应的源码仓库。
+| | Canoe | Hawi |
+| --- | --- | --- |
+| SoC 标识 | `SM8845`、`SM8850` | `SM8950`、`SM8975` |
+| 固件源码 | [gbl_root_canoe](https://github.com/cvhhji/gbl_root_canoe) | [gbl_root_hawi](https://github.com/cvhhji/gbl_root_hawi) |
+| Android 加载器来源 | `abl` | `android_esp` |
+| 入口处理 | 检查 ABL，必要时使用匹配机型的旧版 ABL | 修补本槽自身的 UefiSecApp |
+| BDS 位置 | 刷入 **efisp 分区** | 写入 **qmcs 目录** |
+| OTA 处理 | 检查目标入口，需要时保留当前可用 ABL | 处理目标槽自己的 UefiSecApp |
 
-first-stage 修补 init_boot 中 Android 首次挂载阶段的校验，兼容官方和 root 修补后的镜像。vendor_boot 修补仅限一加设备，会移除恢复模块列表中的 oplus_secure_guard_new 并加入启动黑名单；其他品牌在界面和执行后端均禁止此项。应用和两平台启动菜单均不包含可选的 EFI 文件签名校验功能。
+两平台的 `boot.efi`、工具和菜单设置都在 `persist/efisp`。Hawi 不执行 ABL 降级，也不跨槽复制 UefiSecApp。支持的芯片不等于所有固件均兼容，实际操作前还会检查镜像和设备布局。
 
-Android 启动项直接加载 boot.efi。应用和固件均已移除电脑配对限制及启动包装器；Hawi 同时移除旧驻留驱动入口。OTA 重复处理判断仅保存在应用自己的运行目录，模块不再生成 .ota-hawi_a 或 .ota-hawi_b。更新组件时会清理这些旧文件。
+## 使用
 
-应用仓库独立于 [Canoe](https://github.com/cvhhji/gbl_root_canoe) 和 [Hawi](https://github.com/cvhhji/gbl_root_hawi)。两平台分别导出自己的组件包，应用合并两份经过来源与 SHA256 核验的组件。
+从 [Release](https://github.com/cvhhji/gbl_root_manager/releases/latest) 下载 APK，安装后授予 root。包名为 `com.gbl.canoe.hawi`，最低 Android 12，仅支持 arm64。
 
-Canoe 保留 raw efisp 与 persist/efisp；Hawi 读取 android_esp，更新 uefisecapp 和 qmcs 中的文件。配置位于 persist/efisp/settings.fat，已有文件不会自动格式化。
+1. 打开“管理”，确认平台、当前槽位和组件状态。
+2. 首次部署进入“安装”，读取本机加载器，按提示准备入口并安装。Canoe 内置匹配机型的旧 ABL；已有入口可用时跳过替换。
+3. 已有环境在“管理”中更新 BDS 和启动工具。只处理镜像时进入“镜像修补”，选择当前槽或另一槽，可直接修补，也可只生成文件。
+4. OTA 完成、重启前，在“OTA 后操作”中检查目标槽位，再选择所需附加修补。
 
-Canoe 组件内置原仓库的旧版 ABL，应用与模块共用按 ro.product.name 精确匹配、内置优先和 SHA256 校验的获取逻辑。当前 ABL 不能加载 efisp 时自动查找内置镜像，缺失时可从同一仓库获取或手动选择；复查加载能力后沿用部署流程降级当前槽位。boot.efi 使用当前系统的加载器生成，旧版 ABL 仅用于恢复入口。Hawi 不执行 ABL 降级。
+当前为 A 时另一槽显示 B，当前为 B 时显示 A。执行前的确认框会列出目标与处理内容。完整步骤见 [安装与管理](https://github.com/cvhhji/gbl_root_manager/wiki/Installation) 和 [OTA 更新](https://github.com/cvhhji/gbl_root_manager/wiki/OTA)。
 
-在各固件仓库提交经审核的源码后，执行 make target_android_app_payload，分别取得 canoe-payload.zip 和 hawi-payload.zip。应用仓库使用 CANOE_PAYLOAD、HAWI_PAYLOAD、CANOE_REVISION、HAWI_REVISION 执行 make assets；revision 必须是完整 40 位提交号。应用打包时从本仓库加入应用后端并记录应用提交号。然后配置正式签名环境并执行 make build。源码不包含发布私钥或上游 APK 中的预编译组件。
+## 可选修补
 
-参考 [SuperTurtleDev/gbl_root_canoe](https://github.com/SuperTurtleDev/gbl_root_canoe) 的 Android 管理器，按两平台现有布局适配。来源固定在 71e6898e7e548ee86aa3a0c587e24798e19035ee；详见 NOTICE 与 LICENSE。
+first-stage 修补 Android 首次挂载阶段的校验，使修改过、受校验的分区也能挂载。兼容官方和 root 修补后的 `init_boot`，保留其他 ramdisk 内容。
+
+vendor_boot 修补用于处理 `oplus_secure_guard_new` 的加载，**仅限一加设备使用**。其他品牌不会显示可执行的修补入口，后端也会拒绝该操作。
+
+“只生成镜像”不会写回分区，结果保存到 `Download/GBLManager/{平台}/Patched/` 下的独立目录。具体说明见 [镜像修补与备份](https://github.com/cvhhji/gbl_root_manager/wiki/Images-and-Backups)。
+
+## 启动项、设置和日志
+
+启动项页面用于管理菜单条目；设置中可以调整菜单行为和主题。已有 `settings.fat` 会保留。应用日志可查看、复制和导出，反馈问题时请附上操作对应的日志。
+
+“备份修补前镜像”在设置中，**默认关闭**。开启后保存读取时的原镜像到 `Download/GBLManager/{平台}/Backups/`，包括已有 root 的镜像。运行组件和临时文件使用应用私有目录。模块没有分区镜像备份开关。
+
+## 源码与构建
+
+本仓库维护 Android 应用、管理后端和组件封装。EFI、模块和原生修补工具仍在 Canoe、Hawi 两个源码仓库。`sources.lock.json` 固定两份源码提交，构建时分别编译、核对组件后封装进 APK。
+
+本地构建需要 Linux、Android SDK、JDK 21，以及两平台导出的组件包：
+
+```sh
+make assets \
+  CANOE_PAYLOAD=/path/to/canoe-payload.zip \
+  HAWI_PAYLOAD=/path/to/hawi-payload.zip \
+  CANOE_REVISION=<40位提交号> \
+  HAWI_REVISION=<40位提交号>
+make build
+```
+
+正式构建还需配置发布签名，私钥不随源码分发。完整依赖、组件生成和签名变量见 [构建指南](https://github.com/cvhhji/gbl_root_manager/wiki/Building)。
+
+参考 [SuperTurtleDev/gbl_root_canoe](https://github.com/SuperTurtleDev/gbl_root_canoe) 的 Android 管理器，按本项目两平台布局适配。应用使用 GPL-3.0，组件保留各自许可和来源记录。
+
+[许可证](LICENSE) · [来源说明](NOTICE) · [Canoe](https://github.com/cvhhji/gbl_root_canoe) · [Hawi](https://github.com/cvhhji/gbl_root_hawi)
