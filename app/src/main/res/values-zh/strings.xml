@@ -158,7 +158,7 @@
     <string name="more_sources">更多加载器来源</string>
     <string name="keep_loader_hint">用于保留或导入已完成修补的加载器</string>
     <string name="installed_loader">已安装的 boot.efi</string>
-    <string name="first_stage_hint">修补 Android 首次挂载阶段的校验，使修改过的 vendor_dlkm 等分区可被挂载。兼容官方和 root 修补后的 init_boot。</string>
+    <string name="first_stage_hint">修补 Android 首次挂载阶段的校验,使修改过被avb校验的分区也可被挂载。兼容官方和root修补后的 init_boot。</string>
     <string name="vendor_hint">仅限一加设备：从恢复模块列表移除 oplus_secure_guard_new，并加入启动黑名单，阻止该模块加载。</string>
     <string name="full_install_run">安装或更新整套组件</string>
     <string name="maintenance_title">管理</string>
@@ -166,7 +166,8 @@
     <string name="entry_short">重新修补当前槽位的 UefiSecApp</string>
     <string name="partition_tools">启动镜像修补</string>
     <string name="current_slot">当前槽 %1$s</string>
-    <string name="other_slot">另一槽</string>
+    <string name="other_slot">另一槽 %1$s</string>
+    <string name="target_slot">目标槽位</string>
     <string name="preview_only">只生成镜像</string>
     <string name="preview_hint">保存到下载目录 Download/GBLManager，按平台和时间分开存放，不刷写分区。</string>
     <string name="generate_images">生成修补镜像</string>
@@ -185,6 +186,9 @@
     <string name="accent_amber">琥珀金</string>
     <string name="about_app">关于应用</string>
     <string name="app_version">版本</string>
+    <string name="app_author">作者</string>
+    <string name="view_source_github">在 GitHub 查看 %1$s 源码</string>
+    <string name="backup_settings">镜像备份</string>
     <string name="exit_app">退出应用</string>
     <string name="export_log">导出日志</string>
     <string name="export_failed">无法导出日志</string>

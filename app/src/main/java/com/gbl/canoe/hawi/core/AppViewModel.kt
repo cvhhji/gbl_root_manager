@@ -571,7 +571,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val paths = s(if (device.platform == Platform.HAWI) R.string.install_path_hawi else R.string.install_path_canoe)
         val patches = listOfNotNull(if (state.firstStage) "first-stage" else null, if (state.vendorBoot) "vendor_boot" else null).joinToString("、")
         update { copy(prompt = Prompt(s(R.string.full_install_title),
-            s(R.string.full_install_confirm, state.info["slot"].orEmpty(), paths, patches.ifEmpty { s(R.string.none_selected) }),
+            s(R.string.full_install_confirm, Slot.label(state.info["slot"]), paths, patches.ifEmpty { s(R.string.none_selected) }),
             s(R.string.deploy_install), s(R.string.btn_cancel), onConfirm = { runDeploy() })) }
     }
 
@@ -767,11 +767,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun requestOtaUpdate() {
         val state = _ui.value
         if (state.busy || !state.rootGranted || !::device.isInitialized) return
-        val target = when (state.info["slot"]) { "_a" -> "_b"; "_b" -> "_a"; else -> return }
+        val target = Slot.fromSuffix(state.info["slot"])?.other ?: return
         val patches = listOfNotNull(if (state.firstStage) "first-stage" else null, if (state.vendorBoot) "vendor_boot" else null).joinToString("、")
         update { copy(prompt = Prompt(
             title = s(R.string.ota_title),
-            body = s(if (device.platform == Platform.HAWI) R.string.ota_body_hawi else R.string.ota_body_canoe, target, patches.ifEmpty { s(R.string.none_selected) }),
+            body = s(if (device.platform == Platform.HAWI) R.string.ota_body_hawi else R.string.ota_body_canoe, target.label, patches.ifEmpty { s(R.string.none_selected) }),
             confirm = s(R.string.ota_run),
             dismiss = s(R.string.btn_cancel),
             onConfirm = { runOtaUpdate() })) }
@@ -837,8 +837,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun targetSlot(state: UiState): String {
-        val current = state.info["slot"].orEmpty()
-        return if (state.patchOther) (if (current == "_a") "_b" else "_a") else current
+        val current = Slot.fromSuffix(state.info["slot"]) ?: error(s(R.string.err_no_slot))
+        return (if (state.patchOther) current.other else current).suffix
     }
 
     fun requestImportEntries() = viewModelScope.launch {
@@ -868,7 +868,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val current = _ui.value
         if (current.busy || current.phase != Phase.READY || (!current.imageFirstStage && !current.imageVendorBoot)) return
         val patches = listOfNotNull(if (current.imageFirstStage) "first-stage (init_boot)" else null, if (current.imageVendorBoot) "vendor_boot" else null).joinToString(", ")
-        update { copy(prompt = Prompt(title = s(R.string.partition_tools), body = s(if (current.preview) R.string.preview_confirm else R.string.patch_target_confirm, targetSlot(current), patches),
+        update { copy(prompt = Prompt(title = s(R.string.partition_tools), body = s(if (current.preview) R.string.preview_confirm else R.string.patch_target_confirm, Slot.label(targetSlot(current)), patches),
             confirm = s(R.string.btn_ok), dismiss = s(R.string.btn_cancel), onConfirm = {
                 operate {
                     val result = device.patchPartitions(current.imageFirstStage, current.imageVendorBoot, targetSlot(current), current.preview)

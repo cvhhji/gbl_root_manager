@@ -22,7 +22,7 @@ class RootShell {
         val token = java.util.UUID.randomUUID().toString()
         var started: Process? = null
         return try {
-            val process = ProcessBuilder("su", "-c",
+            val process = ProcessBuilder("su", "-M", "-c",
                 "export EFI_MANAGER_TOKEN=" + q(token) + "; exec sh " + q(backend) + " session").start()
             started = process
             sessionError = StringBuilder()
@@ -96,7 +96,7 @@ class RootShell {
 
     fun run(script: String, timeoutMs: Long = 120_000): Result {
         return try {
-            val p = Runtime.getRuntime().exec(arrayOf("su", "-c",
+            val p = Runtime.getRuntime().exec(arrayOf("su", "-M", "-c",
                 (operationToken?.let { "export EFI_MANAGER_TOKEN=" + q(it) + "; " } ?: "") +
                 (originalDir?.let { "export EFI_MANAGER_BACKUP_DIR=" + q(it) + " EFI_MANAGER_BACKUP_OWNER=$originalOwner; " } ?: "") +
                 script))

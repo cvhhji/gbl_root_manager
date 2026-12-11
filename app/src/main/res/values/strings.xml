@@ -158,7 +158,7 @@
     <string name="more_sources">More loader sources</string>
     <string name="keep_loader_hint">Keep or import a previously patched loader</string>
     <string name="installed_loader">Installed boot.efi</string>
-    <string name="first_stage_hint">Patches checks during Android first-stage mounting so modified partitions such as vendor_dlkm can be mounted. Supports stock and rooted init_boot.</string>
+    <string name="first_stage_hint">Patches verification during Android first-stage mounting so modified AVB-verified partitions can be mounted. Supports stock and root-patched init_boot.</string>
     <string name="vendor_hint">OnePlus devices only: removes oplus_secure_guard_new from the recovery module list and adds it to the boot blacklist to prevent it from loading.</string>
     <string name="full_install_run">Install or update all components</string>
     <string name="maintenance_title">Manage</string>
@@ -166,7 +166,8 @@
     <string name="entry_short">Patch UefiSecApp in the current slot</string>
     <string name="partition_tools">Boot image patching</string>
     <string name="current_slot">Current %1$s</string>
-    <string name="other_slot">Other slot</string>
+    <string name="other_slot">Other slot %1$s</string>
+    <string name="target_slot">Target slot</string>
     <string name="preview_only">Generate images only</string>
     <string name="preview_hint">Save in Download/GBLManager, grouped by platform and time, without writing partitions.</string>
     <string name="generate_images">Generate patched images</string>
@@ -185,6 +186,9 @@
     <string name="accent_amber">Amber</string>
     <string name="about_app">About</string>
     <string name="app_version">Version</string>
+    <string name="app_author">Author</string>
+    <string name="view_source_github">View %1$s source on GitHub</string>
+    <string name="backup_settings">Image backups</string>
     <string name="exit_app">Exit app</string>
     <string name="export_log">Export log</string>
     <string name="export_failed">Cannot export log</string>

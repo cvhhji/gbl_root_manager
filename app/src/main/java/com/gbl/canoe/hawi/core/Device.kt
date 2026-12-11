@@ -115,7 +115,7 @@ class Device(private val shell: RootShell, private val nativeDir: File,
         val current = currentSlot()
         val target = when (current) { "_a" -> "_b"; "_b" -> "_a"; else -> return@withContext Step(false, s(R.string.err_no_slot)) }
         val r = shell.run("sh ${q("$runtimeDir/app_backend.sh")} ota-install ${q(file.absolutePath)} ${q(hash)} ${if (firstStage) 1 else 0} ${if (vendorBoot) 1 else 0}")
-        Step(r.ok, if (r.ok) s(if (platform == Platform.HAWI) R.string.msg_ota_done_hawi else R.string.msg_ota_done_canoe, target) else otaFailure(r.out + r.err), r.out + r.err)
+        Step(r.ok, if (r.ok) s(if (platform == Platform.HAWI) R.string.msg_ota_done_hawi else R.string.msg_ota_done_canoe, Slot.label(target)) else otaFailure(r.out + r.err), r.out + r.err)
     }
 
     suspend fun currentSlot(): String = withContext(Dispatchers.IO) {

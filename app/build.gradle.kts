@@ -19,8 +19,8 @@ android {
         applicationId = "com.gbl.canoe.hawi"
         minSdk = 31
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.0.02"
+        versionCode = 3
+        versionName = "1.0.03"
         ndk { abiFilters += listOf("arm64-v8a") }
     }
 
@@ -50,7 +50,7 @@ android {
         }
     }
     sourceSets["main"].assets.directories.add(layout.buildDirectory.dir("generated/payloadAssets").get().asFile.absolutePath)
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
 }
 
 dependencies {
