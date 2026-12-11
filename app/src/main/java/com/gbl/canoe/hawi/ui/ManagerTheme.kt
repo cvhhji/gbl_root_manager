@@ -26,20 +26,20 @@ fun ManagerTheme(mode: String, accent: String, content: @Composable () -> Unit) 
     }
     val scheme = if (dark) darkColorScheme(
         primary = primary, onPrimary = Color.White,
-        background = Color(0xFF000000), surface = Color(0xFF17181C),
-        surfaceContainer = Color(0xFF1E2026), surfaceContainerLow = Color(0xFF141518),
-        surfaceContainerHigh = Color(0xFF193B60),
-        onSurface = Color(0xFFF2F3F7), onSurfaceVariant = Color(0xFFA1A5B0),
-        outlineVariant = Color(0xFF2B2D35), error = Color(0xFFFF746C),
-        primaryContainer = primary.copy(alpha = 0.18f), onPrimaryContainer = primary,
+        background = Color(0xFF101318), surface = Color(0xFF191E26),
+        surfaceContainer = Color(0xFF1E2530), surfaceContainerLow = Color(0xFF171C24),
+        surfaceContainerHigh = Color(0xFF242C37),
+        onSurface = Color(0xFFEBEEF5), onSurfaceVariant = Color(0xFFACB6C6),
+        outline = Color(0xFF68758A), outlineVariant = Color(0xFF364252), error = Color(0xFFFF8D87),
+        primaryContainer = primary.copy(alpha = 0.12f), onPrimaryContainer = primary,
     ) else lightColorScheme(
         primary = primary, onPrimary = Color.White,
-        background = Color(0xFFF4F6FA), surface = Color.White,
-        surfaceContainer = Color(0xFFEDF0F6), surfaceContainerLow = Color.White,
-        surfaceContainerHigh = Color(0xFFA3CDFA),
-        onSurface = Color(0xFF1C2333), onSurfaceVariant = Color(0xFF3D526D),
-        outlineVariant = Color(0xFFE6EAF0), error = Color(0xFFD9382C),
-        primaryContainer = primary.copy(alpha = 0.09f), onPrimaryContainer = primary,
+        background = Color(0xFFF2F5F9), surface = Color(0xFFFCFDFF),
+        surfaceContainer = Color(0xFFEBF0F7), surfaceContainerLow = Color(0xFFF7F9FC),
+        surfaceContainerHigh = Color(0xFFE4EBF4),
+        onSurface = Color(0xFF202C3E), onSurfaceVariant = Color(0xFF647186),
+        outline = Color(0xFF8190A4), outlineVariant = Color(0xFFD5DFEC), error = Color(0xFFBD302B),
+        primaryContainer = primary.copy(alpha = 0.07f), onPrimaryContainer = primary,
     )
     MaterialTheme(colorScheme = scheme, typography = Typography(
         headlineLarge = TextStyle(fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp),
