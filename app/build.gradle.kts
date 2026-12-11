@@ -19,8 +19,8 @@ android {
         applicationId = "com.gbl.canoe.hawi"
         minSdk = 31
         targetSdk = 35
-        versionCode = 10
-        versionName = "1.0.10"
+        versionCode = 11
+        versionName = "1.0.11"
         ndk { abiFilters += listOf("arm64-v8a") }
     }
 

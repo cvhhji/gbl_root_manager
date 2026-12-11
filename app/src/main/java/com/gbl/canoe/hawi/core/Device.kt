@@ -173,24 +173,6 @@ class Device(private val shell: RootShell, private val nativeDir: File,
 
 
 
-    suspend fun installEfispEfi(src: File, name: String, force: Boolean): Step =
-        withContext(Dispatchers.IO) {
-            if (!src.exists()) {
-                return@withContext Step(false, s(R.string.err_sys_efi_asset, src.name))
-            }
-            if (!persistMounted()) {
-                return@withContext Step(false,
-                    s(R.string.err_persist_not_mounted, PERSIST_MNT))
-            }
-            val dst = "$EFISP_DIR/$name"
-            if (!force && shell.run("test -s ${q(dst)}").ok) {
-                return@withContext Step(true, s(R.string.msg_sys_efi_present, name))
-            }
-            val r = shell.run(
-                "sh ${q("$runtimeDir/app_backend.sh")} put ${q(src.absolutePath)} ${q(dst)}")
-            Step(r.ok, if (r.ok) s(R.string.msg_sys_efi_written, name) else r.err)
-        }
-
     suspend fun bootEfiExists(): Boolean = withContext(Dispatchers.IO) {
         shell.run("test -s $EFISP_DIR/boot.efi").ok
     }

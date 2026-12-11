@@ -165,7 +165,6 @@ put() (
   parent=${dst%/*}
   while [ -n "$parent" ] && [ "$parent" != / ]; do [ ! -L "$parent" ] || die 'Linked destination'; parent=${parent%/*}; done
   [ -f "$src" ] && [ ! -L "$dst" ] || die 'Invalid source or destination'
-  if [ -f "$dst" ] && [ "$(hash_file "$src")" = "$(hash_file "$dst")" ]; then return 0; fi
   trace "Deploy: $dst, source_sha256=$(hash_file "$src")"
   backup_file "$dst"
   mkdir -p "${dst%/*}"
@@ -182,9 +181,6 @@ write_block() (
   [ -b "$node" ] && [ -s "$src" ] || die 'Missing partition or image'
   size=$(stat -c %s "$src")
   [ "$size" -le "$(blockdev --getsize64 "$node")" ] || die 'Image exceeds partition size'
-  dd if="$node" of="$WORK/existing-prefix.img" bs=4096 count=$(( (size + 4095) / 4096 )) 2>/dev/null
-  head -c "$size" "$WORK/existing-prefix.img" >"$WORK/existing-image.img"
-  if cmp -s "$src" "$WORK/existing-image.img"; then printf 'Already current: %s\n' "$node"; return 0; fi
   trace "Partition write: $node, bytes=$size, source_sha256=$(hash_file "$src")"
   backup_file "$node"
   old_ro=$(blockdev --getro "$node")
@@ -382,8 +378,7 @@ components_match() {
 }
 install_loader() {
   [ -s "$1" ] && [ "$(dd if="$1" bs=2 count=1 2>/dev/null)" = MZ ] || die 'Invalid EFI image'
-  if [ -f "$DEST/boot.efi" ] && [ "$(hash_file "$1")" = "$(hash_file "$DEST/boot.efi")" ]; then return 0; fi
-  if [ -f "$DEST/boot.efi" ]; then put "$DEST/boot.efi" "$DEST/boot_backup.efi"; fi
+  if [ -f "$DEST/boot.efi" ] && ! cmp -s "$1" "$DEST/boot.efi"; then put "$DEST/boot.efi" "$DEST/boot_backup.efi"; fi
   put "$1" "$DEST/boot.efi"
 }
 install_abl() {

@@ -79,6 +79,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun operate(block: suspend () -> Unit) {
         if (!operationGuard.compareAndSet(false, true)) return
         operationActive = true
+        operationFailed = false
+        update { copy(busy = true, error = false, stages = emptyList(), message = s(R.string.operation_starting)) }
         val lock = try { device.beginOperation(_ui.value.backupImages) } catch (e: Exception) {
             operationActive = false
             operationGuard.set(false)
@@ -86,8 +88,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         if (!lock.ok) { operationActive = false; operationGuard.set(false); fail(lock.message); return }
-        operationFailed = false
-        update { copy(busy = true) }
         try {
             block()
         } catch (e: Exception) {
@@ -278,14 +278,27 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         } catch (e: Exception) { log(e.message.orEmpty()) }
     }
 
-    private suspend fun step(title: Int, action: suspend () -> Device.Step): Boolean {
-        val label = s(title)
+    private suspend fun <T> stage(label: String, successful: (T) -> Boolean = { true }, action: suspend () -> T): T {
+        val index = _ui.value.stages.size
         update { copy(message = label, stages = stages + OperationStage(label, StageState.RUNNING)) }
         log(label)
-        val result = action()
-        logStep(result)
-        log(result.message)
-        update { copy(stages = stages.dropLast(1) + OperationStage(label, if (result.ok) StageState.DONE else StageState.FAILED)) }
+        fun finish(state: StageState) = update {
+            copy(stages = stages.mapIndexed { i, entry -> if (i == index) entry.copy(state = state) else entry })
+        }
+        return try {
+            action().also { finish(if (successful(it)) StageState.DONE else StageState.FAILED) }
+        } catch (e: Exception) {
+            finish(StageState.FAILED)
+            throw e
+        }
+    }
+
+    private suspend fun step(title: Int, action: suspend () -> Device.Step): Boolean = step(s(title), action)
+
+    private suspend fun step(label: String, action: suspend () -> Device.Step): Boolean {
+        val result = stage(label, { it.ok }) {
+            action().also { logStep(it); log(it.message) }
+        }
         if (!result.ok) deployFail(result.message)
         return result.ok
     }
@@ -364,22 +377,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun runSystemUpdate() = operate { runSystemUpdateBody() }
 
     private suspend fun runSystemUpdateBody() {
-        val bds = device.flashBds(File(nativeDir, SystemEfi.BDS.asset))
-        logStep(bds)
-        if (!bds.ok) { fail(bds.message); return }
-        syncSystemEntries()
-        if (operationFailed) return
+        if (!step(if (device.platform == Platform.HAWI) R.string.stage_qmcs else R.string.stage_bds) {
+                device.flashBds(File(nativeDir, SystemEfi.BDS.asset)) }) return
+        if (!step(R.string.stage_config) { syncSystemEntries() }) return
         sysUpdatePending = false
         val lines = device.readEntries().orEmpty()
         update { copy(entries = BootEntry.fromLines(lines), message = s(R.string.sys_update_done)) }
     }
 
-    private suspend fun syncSystemEntries() {
+    private suspend fun syncSystemEntries(): Device.Step {
         val (d, p) = device.persistAddress() ?: error(s(R.string.err_no_persist_addr))
         val address = "$d,$p"
         val lines = device.readEntries() ?: error(s(R.string.payload_invalid))
         val entries = BootEntry.fromLines(lines).toMutableList()
-        var changed = lines != entries.map { it.toLine() }
 
         for (t in SYSTEM_BOOT_ENTRIES) {
             if (!systemTargetExists(t.target)) continue
@@ -388,26 +398,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val matches = entries.indices.filter { entries[it].targets(t.target) }
             if (matches.isEmpty()) {
                 entries.add(template)
-                changed = true
                 continue
             }
             val at = matches.first()
             if (entries[at].toLine() != want) {
                 entries[at] = template.copy(id = entries[at].id)
-                changed = true
             }
             for (i in matches.drop(1).sortedDescending()) {
                 entries.removeAt(i)
-                changed = true
             }
         }
 
-        if (changed) {
-            val w = device.writeEntries(entries.map { it.toLine() })
-            log(w.message)
-            if (!w.ok) { fail(w.message); return }
-        }
+        val written = device.writeEntries(entries.map { it.toLine() })
+        if (!written.ok) return written
         update { copy(entries = entries) }
+        return written
     }
 
     private var deployCurrentFile: File? = null
@@ -598,7 +603,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
 
-        update { copy(busy = true, error = false, stages = emptyList(), message = s(R.string.deploy_busy)) }
+        update { copy(message = s(R.string.deploy_busy)) }
 
         if (!deployCurrentIsEfi) {
             val archived = device.archiveLoaderInput(current)
@@ -624,9 +629,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (!step(if (device.platform == Platform.HAWI) R.string.stage_qmcs else R.string.stage_bds) {
                 device.flashBds(File(nativeDir, SystemEfi.BDS.asset)) }) return
         if (!step(R.string.stage_loader) { device.installBootEfi(bootEfi) }) return
-        if (!step(R.string.stage_config) { device.initializeContainer(containerBytes) }) return
-        syncSystemEntries()
-        if (operationFailed) return
+        if (!step(R.string.stage_config) {
+                val initialized = device.initializeContainer(containerBytes)
+                logStep(initialized)
+                if (initialized.ok) syncSystemEntries() else initialized
+            }) return
         if (device.platform == Platform.HAWI && !step(R.string.stage_entry) { device.prepareEntry() }) return
         if (device.platform == Platform.CANOE && ui.slotVulnerable == false) {
             val candidate = deployVulnFile!!
@@ -744,26 +751,30 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun save() = viewModelScope.launch {
         operate {
-            val list = _ui.value.entries
-            val staged = mutableMapOf<String, File>()
-            for (entry in list) {
-                val source = entry.stagedFile ?: continue
-                staged[entry.fileName] = File(source)
-            }
-            for ((name, source) in staged) {
-                if (!device.writeRootFile(source, "${Device.EFISP_DIR}/$name")) { fail(s(R.string.err_file_write, name)); return@operate }
-            }
-            for (name in pendingDeletes) {
-                if (!device.removeFile("${Device.EFISP_DIR}/$name")) { fail(s(R.string.err_file_write, name)); return@operate }
-            }
-            for ((old, new) in pendingRenames) {
-                if (!device.renameFile("${Device.EFISP_DIR}/$old", "${Device.EFISP_DIR}/$new")) { fail(s(R.string.err_file_write, new)); return@operate }
-            }
-            val result = device.writeEntries(list.map { it.toLine() })
-            if (!result.ok) { fail(result.message); return@operate }
-            pendingDeletes = emptyList()
-            pendingRenames = emptyList()
-            update { copy(entries = list.map { it.copy(stagedFile = null) }, message = s(R.string.msg_saved)) }
+            if (!step(R.string.stage_config) {
+                val list = _ui.value.entries
+                val staged = mutableMapOf<String, File>()
+                for (entry in list) {
+                    val source = entry.stagedFile ?: continue
+                    staged[entry.fileName] = File(source)
+                }
+                for ((name, source) in staged) {
+                    if (!device.writeRootFile(source, "${Device.EFISP_DIR}/$name")) return@step Device.Step(false, s(R.string.err_file_write, name))
+                }
+                for (name in pendingDeletes) {
+                    if (!device.removeFile("${Device.EFISP_DIR}/$name")) return@step Device.Step(false, s(R.string.err_file_write, name))
+                }
+                for ((old, new) in pendingRenames) {
+                    if (!device.renameFile("${Device.EFISP_DIR}/$old", "${Device.EFISP_DIR}/$new")) return@step Device.Step(false, s(R.string.err_file_write, new))
+                }
+                val result = device.writeEntries(list.map { it.toLine() })
+                if (!result.ok) return@step result
+                pendingDeletes = emptyList()
+                pendingRenames = emptyList()
+                update { copy(entries = list.map { it.copy(stagedFile = null) }) }
+                result
+            }) return@operate
+            update { copy(message = s(R.string.msg_saved)) }
         }
     }
 
@@ -783,12 +794,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun runOtaUpdate() = operate { runOtaUpdateBody() }
 
     private suspend fun runOtaUpdateBody() {
-        val prepared = device.prepareOta(::logOutput)
-        val result = device.commitOta(prepared.first, prepared.second, _ui.value.firstStage, _ui.value.vendorBoot)
-        logStep(result)
+        val prepared = stage(s(R.string.stage_ota_prepare)) { device.prepareOta(::logOutput) }
+        val result = stage(s(if (device.platform == Platform.HAWI) R.string.stage_ota_hawi else R.string.stage_ota_canoe), { it.ok }) {
+            device.commitOta(prepared.first, prepared.second, _ui.value.firstStage, _ui.value.vendorBoot).also {
+                logStep(it)
+                log(it.message)
+            }
+        }
         if (!result.ok) { fail(result.message); return }
-        syncSystemEntries()
-        if (operationFailed) return
+        if (!step(R.string.stage_config) { syncSystemEntries() }) return
         sysUpdatePending = false
         val entries = BootEntry.fromLines(device.readEntries().orEmpty())
         update { copy(message = result.message, entries = entries) }
@@ -847,8 +861,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun requestImportEntries() = viewModelScope.launch {
         if (_ui.value.busy || !::device.isInitialized) return@launch
         operate {
-            if (!step(R.string.stage_config) { device.initializeContainer(containerBytes) }) return@operate
-            syncSystemEntries()
+            if (!step(R.string.stage_config) {
+                    val initialized = device.initializeContainer(containerBytes)
+                    logStep(initialized)
+                    if (initialized.ok) syncSystemEntries() else initialized
+                }) return@operate
             if (!operationFailed) update { copy(message = s(R.string.entries_import_done)) }
         }
     }
@@ -874,8 +891,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         update { copy(prompt = Prompt(title = s(R.string.partition_tools), body = s(if (current.preview) R.string.preview_confirm else R.string.patch_target_confirm, Slot.label(targetSlot(current)), patches),
             confirm = s(R.string.btn_ok), dismiss = s(R.string.btn_cancel), onConfirm = {
                 operate {
-                    val result = device.patchPartitions(current.imageFirstStage, current.imageVendorBoot, targetSlot(current), current.preview)
-                    logStep(result)
+                    val label = listOfNotNull(if (current.imageFirstStage) s(R.string.stage_first) else null,
+                        if (current.imageVendorBoot) s(R.string.stage_vendor) else null).joinToString(" / ")
+                    val result = stage(label, { it.ok }) {
+                        device.patchPartitions(current.imageFirstStage, current.imageVendorBoot, targetSlot(current), current.preview).also {
+                            logStep(it)
+                            log(it.message)
+                        }
+                    }
                     if (!result.ok) fail(result.message) else update { copy(message = result.message) }
                 }
             })) }

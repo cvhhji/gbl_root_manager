@@ -198,6 +198,10 @@
     <string name="full_install_confirm">目标为当前槽 %1$s。启动组件：%2$s。附加修补：%3$s。改动后读回校验，保留已有菜单配置。仅在备份开关开启时保存修补前镜像。</string>
     <string name="none_selected">未选择</string>
     <string name="stage_first">修补 first-stage</string>
+    <string name="operation_starting">正在开始本次操作…</string>
+    <string name="stage_ota_prepare">准备更新后的 Android 加载器</string>
+    <string name="stage_ota_canoe">处理另一槽 ABL、所选分区与启动文件</string>
+    <string name="stage_ota_hawi">处理另一槽 UefiSecApp、所选分区与启动文件</string>
     <string name="stage_vendor">修补 vendor_boot</string>
     <string name="stage_qmcs">BDS 写入 qmcs 目录并更新工具</string>
     <string name="stage_bds">BDS 刷入 efisp 分区并更新工具</string>
