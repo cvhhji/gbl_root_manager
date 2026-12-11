@@ -59,8 +59,6 @@ make assets \
 ./gradlew assembleRelease
 ```
 
-Release builds also require the established signing identity, which is not included in the source. See [Building](https://github.com/cvhhji/gbl_root_manager/wiki/Building) for payload and signing configuration.
-
 Adapted from the Android manager in [SuperTurtleDev/gbl_root_canoe](https://github.com/SuperTurtleDev/gbl_root_canoe). The application is GPL-3.0; bundled components retain their own licenses and source provenance.
 
 [License](LICENSE) · [Notices](NOTICE) · [Canoe](https://github.com/cvhhji/gbl_root_canoe) · [Hawi](https://github.com/cvhhji/gbl_root_hawi)

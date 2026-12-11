@@ -59,8 +59,6 @@ make assets \
 ./gradlew assembleRelease
 ```
 
-正式构建还需配置发布签名，私钥不随源码分发。完整依赖、组件生成和签名变量见 [构建指南](https://github.com/cvhhji/gbl_root_manager/wiki/Building)。
-
 参考 [SuperTurtleDev/gbl_root_canoe](https://github.com/SuperTurtleDev/gbl_root_canoe) 的 Android 管理器，按本项目两平台布局适配。应用使用 GPL-3.0，组件保留各自许可和来源记录。
 
 [许可证](LICENSE) · [来源说明](NOTICE) · [Canoe](https://github.com/cvhhji/gbl_root_canoe) · [Hawi](https://github.com/cvhhji/gbl_root_hawi)
