@@ -59,6 +59,8 @@ make assets \
 ./gradlew assembleRelease
 ```
 
+See [Building](https://github.com/cvhhji/gbl_root_manager/wiki/Building) for complete dependencies and component generation.
+
 Adapted from the Android manager in [SuperTurtleDev/gbl_root_canoe](https://github.com/SuperTurtleDev/gbl_root_canoe). The application is GPL-3.0; bundled components retain their own licenses and source provenance.
 
 [License](LICENSE) · [Notices](NOTICE) · [Canoe](https://github.com/cvhhji/gbl_root_canoe) · [Hawi](https://github.com/cvhhji/gbl_root_hawi)
