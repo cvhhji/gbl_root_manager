@@ -89,7 +89,7 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon --console=plain
           mkdir -p dist
-          cp app/build/outputs/apk/release/app-release.apk dist/EFI-Manager-1.0.04.apk
+          cp app/build/outputs/apk/release/app-release.apk dist/EFI-Manager-1.0.05.apk
           cp sources.lock.json dist/
           python3 - <<'PY'
           from pathlib import Path
@@ -99,9 +99,9 @@ jobs:
           Path('dist/build-provenance.json').write_text(json.dumps({'application': os.environ['GITHUB_SHA'], 'platforms': manifests}, indent=2) + '\n')
           PY
           cd dist
-          sha256sum EFI-Manager-1.0.04.apk > SHA256SUMS
+          sha256sum EFI-Manager-1.0.05.apk > SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: EFI-Manager-1.0.04
+          name: EFI-Manager-1.0.05
           path: dist/*
           if-no-files-found: error
