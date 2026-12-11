@@ -800,7 +800,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun runOtaUpdate() = operate { runOtaUpdateBody() }
 
     private suspend fun runOtaUpdateBody() {
-        val prepared = device.prepareOta() ?: run { fail(s(R.string.deploy_err_patch)); return }
+        val prepared = device.prepareOta(::logOutput) ?: run { fail(s(R.string.deploy_err_patch)); return }
         val signed = signedSource(prepared.first)
         if (signed == null || !prepareComponents()) { fail(s(R.string.sb_msg_aborted)); return }
         val result = device.commitOta(signed, prepared.second, _ui.value.firstStage, _ui.value.vendorBoot)

@@ -68,17 +68,18 @@ class Device(private val shell: RootShell, private val nativeDir: File,
     suspend fun renameFile(old: String, new: String): Boolean =
         sh("sh ${q("$runtimeDir/app_backend.sh")} rename ${q(old)} ${q(new)}").ok
 
-    suspend fun prepareOta(): Pair<File, String>? = withContext(Dispatchers.IO) {
+    suspend fun prepareOta(report: (String) -> Unit): Pair<File, String>? = withContext(Dispatchers.IO) {
         val out = File(nativeDir, "ota-prepared.efi")
         out.delete()
         val r = shell.run("sh ${q("$runtimeDir/app_backend.sh")} ota-prepare ${q(out.absolutePath)} $appUid")
+        report(r.out + r.err)
         val hash = r.out.lines().lastOrNull { it.matches(Regex("[a-f0-9]{64}")) }
         if (r.ok && out.length() > 0 && hash != null) out to hash else null
     }
 
     suspend fun commitOta(file: File, hash: String, firstStage: Boolean, vendorBoot: Boolean): Step = withContext(Dispatchers.IO) {
         val r = shell.run("sh ${q("$runtimeDir/app_backend.sh")} ota-install ${q(file.absolutePath)} ${q(hash)} ${if (firstStage) 1 else 0} ${if (vendorBoot) 1 else 0}")
-        Step(r.ok, if (r.ok) s(R.string.msg_ota_done, platform.repo) else r.err, r.out)
+        Step(r.ok, if (r.ok) s(R.string.msg_ota_done, platform.repo) else r.err, r.out + r.err)
     }
 
     suspend fun currentSlot(): String = withContext(Dispatchers.IO) {

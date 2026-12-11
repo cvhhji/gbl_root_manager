@@ -117,7 +117,7 @@
     <string name="err_ota_patch">Failed to patch the target-slot ABL: %1$s</string>
     <string name="err_boot_efi_write">Failed to write boot.efi: %1$s</string>
     <string name="msg_ota_skip_copy">Target ABL carries the efisp vulnerability; slot copy skipped, boot.efi/BDS updated</string>
-    <string name="msg_ota_done">Done: target ABL patched and the old BL copied to %1$s</string>
+    <string name="msg_ota_done">OTA patching and readback verification completed for %1$s</string>
 
     <string name="log_asset_missing">warning: asset %1$s missing (run refresh_assets.sh)</string>
     <string name="log_root_ok">root ok</string>
