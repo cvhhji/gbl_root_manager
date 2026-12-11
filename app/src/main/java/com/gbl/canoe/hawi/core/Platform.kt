@@ -2,8 +2,8 @@ package com.gbl.canoe.hawi.core
 
 import com.gbl.canoe.hawi.root.RootShell
 
-enum class Platform(val id: String, val repo: String) {
-    CANOE("canoe", "gbl_root_canoe"), HAWI("hawi", "gbl_root_hawi");
+enum class Platform(val id: String, val repo: String, val displayName: String) {
+    CANOE("canoe", "gbl_root_canoe", "Canoe"), HAWI("hawi", "gbl_root_hawi", "Hawi");
     companion object {
         fun detect(shell: RootShell): Platform? {
             val result = shell.run("getprop ro.soc.model; getprop ro.board.platform")

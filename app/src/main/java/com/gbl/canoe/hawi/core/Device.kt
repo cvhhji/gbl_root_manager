@@ -1,6 +1,6 @@
 package com.gbl.canoe.hawi.core
 
-import android.content.res.Resources
+import android.content.Context
 import com.gbl.canoe.hawi.R
 import com.gbl.canoe.hawi.root.RootShell
 import kotlinx.coroutines.Dispatchers
@@ -13,9 +13,13 @@ import java.io.File
 
 
 class Device(private val shell: RootShell, private val nativeDir: File,
-             private val res: Resources,
+             private val context: Context,
              private val appUid: Int = android.os.Process.myUid(),
              val platform: Platform, private val runtimeDir: String) {
+
+    private val res = context.resources
+    private var originalOutput: File? = null
+    private var originalsExported = false
 
     private fun s(id: Int): String = res.getString(id)
     private fun s(id: Int, vararg args: Any): String = res.getString(id, *args)
@@ -32,7 +36,6 @@ class Device(private val shell: RootShell, private val nativeDir: File,
 
         const val INIT_MARKER = "$MNT/CONFIG/INITIALIZED"
         const val INIT_MARKER_VALUE = "zaomi-efi-manager-v1"
-        const val BOOT_CERT = "$MNT/BOOT_CERTS/BOOT.CER"
 
         const val BOOT_PATH = "\\efisp\\boot.efi"
         const val BOOT_BACKUP_PATH = "\\efisp\\boot_backup.efi"
@@ -50,17 +53,45 @@ class Device(private val shell: RootShell, private val nativeDir: File,
 
     fun q(s: String) = "'" + s.replace("'", "'\\''") + "'"
 
-    suspend fun beginOperation(): Step = withContext(Dispatchers.IO) {
-        val r = shell.beginOperation("$runtimeDir/app_backend.sh")
+    suspend fun beginOperation(backupImages: Boolean): Step = withContext(Dispatchers.IO) {
+        originalOutput = if (backupImages) File(context.filesDir, "original-images-${java.util.UUID.randomUUID()}").apply {
+            check(mkdir()) { s(R.string.backup_export_failed) }
+        } else null
+        originalsExported = false
+        val r = shell.beginOperation("$runtimeDir/app_backend.sh", originalOutput?.absolutePath, appUid)
+        if (!r.ok) { originalOutput?.deleteRecursively(); originalOutput = null }
+        Step(r.ok, r.err, r.out)
+    }
+
+    suspend fun exportOriginalImages(): Step = withContext(Dispatchers.IO) {
+        val images = originalOutput?.listFiles()?.filter { it.isFile && it.extension == "img" }.orEmpty()
+        if (images.isEmpty()) return@withContext Step(true, "")
+        try {
+            val path = ImageExports(context).save(images, platform, category = "Backups")
+            originalsExported = true
+            Step(true, s(R.string.backup_saved, path))
+        } catch (e: Exception) {
+            Step(false, s(R.string.backup_export_failed), e.message.orEmpty())
+        }
+    }
+
+    suspend fun archiveLoaderInput(input: File): Step = withContext(Dispatchers.IO) {
+        val name = (if (platform == Platform.HAWI) "android_esp" else "abl") + currentSlot() + ".img"
+        val r = shell.run("sh ${q("$runtimeDir/app_backend.sh")} archive-input ${q(input.absolutePath)} ${q(name)}")
+        Step(r.ok, r.err, r.out)
+    }
+
+    suspend fun cleanupLegacyBackups(): Step = withContext(Dispatchers.IO) {
+        val r = shell.run("sh ${q("$runtimeDir/app_backend.sh")} cleanup-legacy-backups")
         Step(r.ok, r.err, r.out)
     }
 
     suspend fun endOperation(commit: Boolean): Step = withContext(Dispatchers.IO) {
         val r = shell.endOperation(commit)
+        if (r.ok || originalsExported) { originalOutput?.deleteRecursively(); originalOutput = null }
         Step(r.ok, r.err, r.out)
     }
 
-    fun setComponents(directory: File?) { shell.setComponents(directory?.absolutePath) }
 
     suspend fun removeFile(path: String): Boolean =
         sh("sh ${q("$runtimeDir/app_backend.sh")} remove ${q(path)}").ok
@@ -226,27 +257,6 @@ class Device(private val shell: RootShell, private val nativeDir: File,
 
 
 
-    suspend fun bootCertExists(): Boolean = withContext(Dispatchers.IO) {
-        shell.run("test -s $BOOT_CERT").ok
-    }
-
-
-    suspend fun writeBootCert(certDer: ByteArray): Step = withContext(Dispatchers.IO) {
-        val tmp = File(nativeDir, "BOOT.CER")
-        tmp.writeBytes(certDer)
-        val r = shell.run(
-            "sh ${q("$runtimeDir/app_backend.sh")} put ${q(tmp.absolutePath)} ${q(BOOT_CERT)}")
-        tmp.delete()
-        Step(r.ok, if (r.ok) s(R.string.msg_cert_written) else r.err)
-    }
-
-
-    suspend fun listEfispEfiFiles(): List<String> = withContext(Dispatchers.IO) {
-        val r = shell.run("find $EFISP_DIR -iname '*.efi' 2>/dev/null | sort")
-        if (r.ok) r.out.lines().filter { it.isNotBlank() } else emptyList()
-    }
-
-
 
 
 
@@ -381,12 +391,6 @@ class Device(private val shell: RootShell, private val nativeDir: File,
     }
 
 
-    suspend fun deleteBootCert(): Step = withContext(Dispatchers.IO) {
-        val r = sh("sh ${q("$runtimeDir/app_backend.sh")} remove ${q(BOOT_CERT)}")
-        Step(r.ok, if (r.ok) s(R.string.msg_boot_cert_removed) else r.err)
-    }
-
-
     suspend fun flashVulnAbl(abl: File): Step = withContext(Dispatchers.IO) {
         if (platform != Platform.CANOE) return@withContext Step(false, s(R.string.unsupported_platform))
         val r = shell.run("sh ${q("$runtimeDir/app_backend.sh")} install-abl ${q(abl.absolutePath)}")
@@ -428,8 +432,22 @@ class Device(private val shell: RootShell, private val nativeDir: File,
     }
 
     suspend fun patchPartitions(firstStage: Boolean, vendorBoot: Boolean, target: String, preview: Boolean = false): Step = withContext(Dispatchers.IO) {
-        val r = shell.run("sh ${q("$runtimeDir/app_backend.sh")} patch-partitions ${if (firstStage) 1 else 0} ${if (vendorBoot) 1 else 0} ${q(target)} ${if (preview) 1 else 0}")
-        Step(r.ok, if (r.ok) s(if (preview) R.string.preview_done else R.string.patch_done) else r.err, r.out + r.err)
+        val output = if (preview) File(context.filesDir, "patched-images-${java.util.UUID.randomUUID()}").apply {
+            check(mkdir()) { s(R.string.image_export_failed) }
+        } else null
+        try {
+            val extra = output?.let { " ${q(it.absolutePath)} $appUid" }.orEmpty()
+            val r = shell.run("sh ${q("$runtimeDir/app_backend.sh")} patch-partitions ${if (firstStage) 1 else 0} ${if (vendorBoot) 1 else 0} ${q(target)} ${if (preview) 1 else 0}$extra")
+            if (!r.ok) return@withContext Step(false, if ((r.out + r.err).contains("vendor_boot patch is only available on OnePlus devices")) s(R.string.vendor_unsupported) else r.err, r.out + r.err)
+            if (output == null) return@withContext Step(true, s(R.string.patch_done), r.out + r.err)
+            val images = listOfNotNull(if (firstStage) File(output, "init_boot$target.img") else null, if (vendorBoot) File(output, "vendor_boot$target.img") else null)
+            val destination = ImageExports(context).save(images, platform, target)
+            Step(true, s(R.string.preview_done, destination), r.out + r.err + "\n${s(R.string.preview_done, destination)}")
+        } catch (e: Exception) {
+            Step(false, s(R.string.image_export_failed), e.message.orEmpty())
+        } finally {
+            output?.deleteRecursively()
+        }
     }
     suspend fun inspect(): Map<String, String> = withContext(Dispatchers.IO) {
         val result = shell.run("sh ${q("$runtimeDir/app_backend.sh")} inspect")

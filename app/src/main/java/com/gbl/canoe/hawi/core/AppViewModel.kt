@@ -6,7 +6,6 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.gbl.canoe.hawi.R
 import com.gbl.canoe.hawi.root.RootShell
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,9 +27,6 @@ data class Prompt(val title: String, val body: String, val confirm: String,
                   val onConfirm: suspend () -> Unit,
                   val onDismiss: (suspend () -> Unit)? = null)
 
-enum class SbState { DISABLED, ENABLED, DEGRADED }
-
-data class SignRequest(val digestInfo: ByteArray, val fileName: String)
 
 data class DeployUi(
     val efispClean: Boolean = true,
@@ -55,6 +51,9 @@ data class UiState(
     val error: Boolean = false,
     val firstStage: Boolean = true,
     val vendorBoot: Boolean = false,
+    val imageFirstStage: Boolean = true,
+    val imageVendorBoot: Boolean = false,
+    val backupImages: Boolean = false,
     val phase: Phase = Phase.LOADING,
     val message: String = "",
     val entries: List<BootEntry> = emptyList(),
@@ -63,9 +62,7 @@ data class UiState(
     val requestFile: FileRequest? = null,
     val editing: BootEntry? = null,
     val screen: Screen = Screen.MAIN,
-    val sbState: SbState = SbState.DISABLED,
     val deploy: DeployUi? = null,
-    val signRequest: SignRequest? = null,
     val log: List<String> = emptyList(),
 )
 
@@ -81,7 +78,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun operate(block: suspend () -> Unit) {
         if (!operationGuard.compareAndSet(false, true)) return
         operationActive = true
-        val lock = try { device.beginOperation() } catch (e: Exception) {
+        val lock = try { device.beginOperation(_ui.value.backupImages) } catch (e: Exception) {
             operationActive = false
             operationGuard.set(false)
             fail(e.message ?: s(R.string.payload_invalid))
@@ -97,6 +94,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             fail(e.message ?: s(R.string.payload_invalid))
         } finally {
             withContext(NonCancellable) {
+                val exported = try { device.exportOriginalImages() } catch (e: Exception) {
+                    Device.Step(false, s(R.string.backup_export_failed), e.message.orEmpty())
+                }
+                logStep(exported)
+                if (!exported.ok) fail(exported.message)
+                else if (exported.message.isNotBlank()) {
+                    log(exported.message)
+                    update { copy(message = message + "\n" + exported.message) }
+                }
                 val commit = !operationFailed
                 val result = try { device.endOperation(commit) } catch (e: Exception) {
                     Device.Step(false, e.message ?: s(R.string.rollback_failed))
@@ -115,14 +121,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 runCatching { refreshInfo() }.onFailure { log(it.message.orEmpty()) }
                 update { copy(busy = false) }
             }
-            refreshSbState()
+
         }
     }
 
     private val preferences = app.getSharedPreferences("appearance", 0)
     private val _ui = MutableStateFlow(UiState(
         appearance = preferences.getString("mode", "system") ?: "system",
-        accent = preferences.getString("accent", "blue") ?: "blue"))
+        accent = preferences.getString("accent", "blue") ?: "blue",
+        backupImages = preferences.getBoolean("backup_images", false)))
     private var sessionPlatform: Platform? = Platform.values().firstOrNull { it.id == preferences.getString("platform", null) }
     private val logFile = File(app.filesDir, "manager.log")
     val ui: StateFlow<UiState> = _ui
@@ -188,7 +195,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             preferences.edit().putString("platform", it.id).apply()
         }
         val runtime = Payloads.install(context, shell, platform, nativeDir)
-        device = Device(shell, nativeDir, context.resources, platform = platform, runtimeDir = runtime)
+        device = Device(shell, nativeDir, context, platform = platform, runtimeDir = runtime)
         update { copy(platform = platform.repo) }
     }
 
@@ -201,6 +208,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         update { copy(rootGranted = true) }
         try {
             if (!::device.isInitialized) installAssets(context)
+            val cleanup = device.cleanupLegacyBackups()
+            check(cleanup.ok) { cleanup.message }
             refreshInfo()
             containerBytes = device.containerBytes() ?: error(s(R.string.err_efisp_bounds))
             log(s(R.string.session_platform, device.platform.repo, _ui.value.info["slot"].orEmpty()))
@@ -214,19 +223,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             update { copy(phase = Phase.READY, message = s(R.string.management_ready)) }
             openDeploy(false)
-            refreshSbState()
+
         } catch (e: Exception) { fail(e.message ?: s(R.string.payload_invalid)) }
     }
 
     private suspend fun refreshInfo() {
         val info = device.inspect()
-        update { copy(info = info) }
+        val vendorSupported = info["vendor_boot_supported"] == "1"
+        update { copy(info = info, vendorBoot = vendorBoot && vendorSupported, imageVendorBoot = imageVendorBoot && vendorSupported) }
     }
 
     fun refresh() = viewModelScope.launch {
         if (_ui.value.busy) return@launch
         if (!::device.isInitialized) { boot(getApplication()); return@launch }
-        try { refreshInfo(); refreshSbState() } catch (e: Exception) { fail(e.message.orEmpty()) }
+        try { refreshInfo() } catch (e: Exception) { fail(e.message.orEmpty()) }
     }
 
     fun navigate(screen: Screen) {
@@ -284,7 +294,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             copy(phase = Phase.READY, busy = false, message = message,
                  entries = lines.mapNotNull { BootEntry.parse(it) })
         }
-        refreshSbState()
+
     }
 
     private suspend fun showReadyOrUpdate(lines: List<String>, message: String) {
@@ -308,40 +318,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private suspend fun signedSource(file: File, force: Boolean = false): File? {
-        if (!force && !device.bootCertExists()) return file
-        val cert = HardwareKey.certDer() ?: return null
-        if (device.bootCertExists()) {
-            val installed = File(nativeDir, "installed-cert.der")
-            if (device.readRootFile(Device.BOOT_CERT, installed) == null ||
-                !withContext(Dispatchers.IO) { installed.readBytes().contentEquals(cert) }) return null
-        }
-        val blob = withContext(Dispatchers.IO) { file.readBytes() }
-        if (withContext(Dispatchers.IO) { PeSigner.isTrustedSignature(blob, cert) }) return file
-        val (stripped, canonical) = withContext(Dispatchers.IO) { PeSigner.prepare(blob) }
-        val digest = withContext(Dispatchers.IO) { PeSigner.digestInfo(PeSigner.canonicalHash(canonical)) }
-        val signature = requestSignature(digest, file.name) ?: return null
-        val signed = withContext(Dispatchers.IO) { PeSigner.assembleSigned(stripped, cert, signature) }
-        if (!withContext(Dispatchers.IO) { PeSigner.isTrustedSignature(signed, cert) }) return null
-        return withContext(Dispatchers.IO) {
-            File(nativeDir, "signed-" + java.util.UUID.randomUUID() + ".efi").apply { writeBytes(signed) }
-        }
-    }
-
-    private suspend fun prepareComponents(): Boolean {
-        val stage = File(nativeDir, "component-stage").apply { mkdirs() }
-        for (name in listOf("efisp/tools/RebootTools.efi",
-                            "efisp/tools/BLTools.efi", "efisp/tools/ArbTools.efi")) {
-            val input = File(nativeDir, "components/$name")
-            val signed = signedSource(input) ?: return false
-            withContext(Dispatchers.IO) {
-                File(stage, name).apply { parentFile!!.mkdirs(); signed.copyTo(this, overwrite = true) }
-            }
-        }
-        device.setComponents(stage)
-        return true
-    }
-
     private suspend fun systemEfiCurrent(efi: SystemEfi): Boolean =
         systemEfiContentCurrent(efi)
 
@@ -357,10 +333,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     ?: return false
                 withContext(Dispatchers.IO) {
                     try {
-                        PeSigner.canonicalHash(PeSigner.prepare(asset.readBytes()).second)
-                            .contentEquals(
-                                PeSigner.canonicalHash(
-                                    PeSigner.prepare(local.readBytes()).second))
+                        asset.readBytes().contentEquals(local.readBytes())
                     } catch (e: Exception) {
                         false
                     }
@@ -390,7 +363,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun runSystemUpdate() = operate { runSystemUpdateBody() }
 
     private suspend fun runSystemUpdateBody() {
-        if (!prepareComponents()) { fail(s(R.string.sb_msg_aborted)); return }
         val bds = device.flashBds(File(nativeDir, SystemEfi.BDS.asset))
         logStep(bds)
         if (!bds.ok) { fail(bds.message); return }
@@ -627,6 +599,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
         update { copy(busy = true, error = false, stages = emptyList(), message = s(R.string.deploy_busy)) }
 
+        if (!deployCurrentIsEfi) {
+            val archived = device.archiveLoaderInput(current)
+            logStep(archived)
+            if (!archived.ok) { fail(archived.message); return }
+        }
+
         val bootEfi = if (deployCurrentIsEfi) current else {
             val prepared = deployPrepared
             if (prepared != null) prepared else {
@@ -637,8 +615,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (bootEfi == null) { deployFail(s(R.string.deploy_err_patch)); return }
 
-        val signedBoot = signedSource(bootEfi)
-        if (signedBoot == null || !prepareComponents()) { deployFail(s(R.string.sb_msg_aborted)); return }
 
         val options = _ui.value
         val target = device.currentSlot()
@@ -646,7 +622,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (options.vendorBoot && !step(R.string.stage_vendor) { device.patchPartitions(false, true, target) }) return
         if (!step(if (device.platform == Platform.HAWI) R.string.stage_qmcs else R.string.stage_bds) {
                 device.flashBds(File(nativeDir, SystemEfi.BDS.asset)) }) return
-        if (!step(R.string.stage_loader) { device.installBootEfi(signedBoot) }) return
+        if (!step(R.string.stage_loader) { device.installBootEfi(bootEfi) }) return
         if (!step(R.string.stage_config) { device.initializeContainer(containerBytes) }) return
         syncSystemEntries()
         if (operationFailed) return
@@ -665,7 +641,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 entries = lines.mapNotNull { BootEntry.parse(it) },
                 deploy = deploy?.copy(done = true))
         }
-        refreshSbState()
+
     }
 
     fun requestAddEntry() = update {
@@ -771,16 +747,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val staged = mutableMapOf<String, File>()
             for (entry in list) {
                 val source = entry.stagedFile ?: continue
-                staged[entry.fileName] = signedSource(File(source)) ?: run { fail(s(R.string.sb_msg_aborted)); return@operate }
+                staged[entry.fileName] = File(source)
             }
             for ((name, source) in staged) {
-                if (!device.writeRootFile(source, "${Device.EFISP_DIR}/$name")) { fail(s(R.string.err_sb_write, name)); return@operate }
+                if (!device.writeRootFile(source, "${Device.EFISP_DIR}/$name")) { fail(s(R.string.err_file_write, name)); return@operate }
             }
             for (name in pendingDeletes) {
-                if (!device.removeFile("${Device.EFISP_DIR}/$name")) { fail(s(R.string.err_sb_write, name)); return@operate }
+                if (!device.removeFile("${Device.EFISP_DIR}/$name")) { fail(s(R.string.err_file_write, name)); return@operate }
             }
             for ((old, new) in pendingRenames) {
-                if (!device.renameFile("${Device.EFISP_DIR}/$old", "${Device.EFISP_DIR}/$new")) { fail(s(R.string.err_sb_write, new)); return@operate }
+                if (!device.renameFile("${Device.EFISP_DIR}/$old", "${Device.EFISP_DIR}/$new")) { fail(s(R.string.err_file_write, new)); return@operate }
             }
             val result = device.writeEntries(list.map { it.toLine() })
             if (!result.ok) { fail(result.message); return@operate }
@@ -807,9 +783,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun runOtaUpdateBody() {
         val prepared = device.prepareOta(::logOutput)
-        val signed = signedSource(prepared.first)
-        if (signed == null || !prepareComponents()) { fail(s(R.string.sb_msg_aborted)); return }
-        val result = device.commitOta(signed, prepared.second, _ui.value.firstStage, _ui.value.vendorBoot)
+        val result = device.commitOta(prepared.first, prepared.second, _ui.value.firstStage, _ui.value.vendorBoot)
         logStep(result)
         if (!result.ok) { fail(result.message); return }
         syncSystemEntries()
@@ -840,143 +814,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         update { copy(log = emptyList()) }
     }
 
-    private var signWaiter: CompletableDeferred<ByteArray?>? = null
-
-    suspend fun requestSignature(digestInfo: ByteArray, fileName: String):
-        ByteArray? {
-        val def = CompletableDeferred<ByteArray?>()
-        signWaiter = def
-        update { copy(signRequest = SignRequest(digestInfo, fileName)) }
-        return def.await()
-    }
-
-    fun onSignResult(signature: ByteArray?) {
-        signWaiter?.complete(signature)
-        signWaiter = null
-        update { copy(signRequest = null) }
-    }
-
-    private suspend fun signFileFlow(path: String): Boolean {
-        val local = File(nativeDir, "sb_work.efi")
-        if (device.readRootFile(path, local) == null) return false
-        val signed = signedSource(local, force = true) ?: return false
-        return device.writeRootFile(signed, path)
-    }
-
-    fun refreshSbState() = viewModelScope.launch {
-        if (operationActive) return@launch
-        if (!device.bootCertExists()) {
-            update { copy(sbState = SbState.DISABLED) }; return@launch
-        }
-        val trusted = HardwareKey.certDer()
-        var ok = trusted != null
-        for (path in device.listEfispEfiFiles()) {
-            if (!ok) break
-            val local = File(nativeDir, "sb_check.efi")
-            val got = device.readRootFile(path, local)
-            val signed = got != null && withContext(Dispatchers.IO) {
-                try {
-                    PeSigner.isTrustedSignature(local.readBytes(), trusted ?: return@withContext false)
-                } catch (e: Exception) {
-                    false
-                }
-            }
-            if (!signed) ok = false
-        }
-        update { copy(sbState = if (ok) SbState.ENABLED else SbState.DEGRADED) }
-    }
-
-    fun requestEnableSecureBoot() = update {
-        copy(prompt = Prompt(
-            title = s(R.string.sb_enable_title),
-            body = s(R.string.sb_enable_body),
-            confirm = s(R.string.sb_enable_run),
-            dismiss = s(R.string.btn_cancel),
-            onConfirm = { enableSecureBoot() }))
-    }
-
-    private suspend fun enableSecureBoot() = operate { enableSecureBootBody() }
-
-    private suspend fun enableSecureBootBody() {
-        update { copy(busy = true, message = s(R.string.sb_busy)) }
-        withContext(Dispatchers.IO) { HardwareKey.generate() }
-        val ok = signAll()
-        if (!ok) operationFailed = true
-        update {
-            copy(busy = false,
-                message = if (ok) s(R.string.sb_msg_signed_ok)
-                          else s(R.string.sb_msg_aborted))
-        }
-        refreshSbState()
-    }
-
-    fun requestDisableSecureBoot() = update {
-        copy(prompt = Prompt(
-            title = s(R.string.sb_disable_title),
-            body = s(R.string.sb_disable_body),
-            confirm = s(R.string.sb_disable_run),
-            dismiss = s(R.string.btn_cancel),
-            onConfirm = { disableSecureBoot() }))
-    }
-
-    private suspend fun disableSecureBoot() = operate { disableSecureBootBody() }
-
-    private suspend fun disableSecureBootBody() {
-        update { copy(busy = true, message = s(R.string.sb_busy)) }
-        val rm = device.deleteBootCert()
-        log(rm.message)
-        if (!rm.ok && device.bootCertExists()) {
-            fail(rm.message)
-            return
-        }
-        update { copy(busy = false, message = s(R.string.sb_disable_done)) }
-        refreshSbState()
-    }
-
-    private suspend fun signAll(): Boolean {
-        if (!HardwareKey.exists()) return false
-        update { copy(busy = true, message = s(R.string.sb_busy)) }
-        val cert = HardwareKey.certDer()
-        if (cert == null) {
-            log(s(R.string.err_sb_nokey))
-            update { copy(busy = false) }
-            return false
-        }
-        val files = device.listEfispEfiFiles()
-        if (files.isEmpty()) {
-            log(s(R.string.err_sb_nofiles))
-            update { copy(busy = false) }
-            return false
-        }
-        var ok = true
-        for (path in files) {
-            if (!signFileFlow(path)) {
-                log(s(R.string.err_sb_aborted))
-                ok = false
-                break
-            }
-        }
-        if (ok) {
-            val w = device.writeBootCert(cert)
-            log(w.message)
-            ok = w.ok
-        }
-        update { copy(busy = false) }
-        refreshSbState()
-        return ok
-    }
-
-    private suspend fun signIfEnabled(path: String) {
-        if (!device.bootCertExists()) return
-        update { copy(busy = true, message = s(R.string.sb_busy_sign)) }
-        if (signFileFlow(path)) {
-            update { copy(busy = false, message = s(R.string.sb_msg_signed_ok)) }
-        } else {
-            update { copy(busy = false, message = s(R.string.sb_msg_degraded)) }
-        }
-        refreshSbState()
-    }
-
     fun dismissPrompt() = viewModelScope.launch {
         val p = _ui.value.prompt ?: return@launch
         update { copy(prompt = null) }
@@ -992,7 +829,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun setFirstStage(enabled: Boolean) = update { copy(firstStage = enabled) }
     fun setPatchOther(enabled: Boolean) = update { copy(patchOther = enabled) }
     fun setPreview(enabled: Boolean) = update { copy(preview = enabled) }
-    fun setVendorBoot(enabled: Boolean) = update { copy(vendorBoot = enabled) }
+    fun setVendorBoot(enabled: Boolean) = update { copy(vendorBoot = enabled && info["vendor_boot_supported"] == "1") }
+    fun setImageFirstStage(enabled: Boolean) = update { copy(imageFirstStage = enabled) }
+    fun setImageVendorBoot(enabled: Boolean) = update { copy(imageVendorBoot = enabled && info["vendor_boot_supported"] == "1") }
+    fun setBackupImages(enabled: Boolean) {
+        if (_ui.value.busy) return
+        preferences.edit().putBoolean("backup_images", enabled).apply()
+        update { copy(backupImages = enabled) }
+    }
 
     private fun targetSlot(state: UiState): String {
         val current = state.info["slot"].orEmpty()
@@ -1024,11 +868,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun requestPatchPartitions() {
         val current = _ui.value
-        if (current.busy || current.phase != Phase.READY || (!current.firstStage && !current.vendorBoot)) return
-        update { copy(prompt = Prompt(title = s(R.string.patch_title), body = s(if (current.preview) R.string.preview_confirm else R.string.patch_target_confirm, targetSlot(current)),
+        if (current.busy || current.phase != Phase.READY || (!current.imageFirstStage && !current.imageVendorBoot)) return
+        val patches = listOfNotNull(if (current.imageFirstStage) "first-stage (init_boot)" else null, if (current.imageVendorBoot) "vendor_boot" else null).joinToString(", ")
+        update { copy(prompt = Prompt(title = s(R.string.partition_tools), body = s(if (current.preview) R.string.preview_confirm else R.string.patch_target_confirm, targetSlot(current), patches),
             confirm = s(R.string.btn_ok), dismiss = s(R.string.btn_cancel), onConfirm = {
                 operate {
-                    val result = device.patchPartitions(current.firstStage, current.vendorBoot, targetSlot(current), current.preview)
+                    val result = device.patchPartitions(current.imageFirstStage, current.imageVendorBoot, targetSlot(current), current.preview)
                     logStep(result)
                     if (!result.ok) fail(result.message) else update { copy(message = result.message) }
                 }

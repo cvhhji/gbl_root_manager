@@ -9,12 +9,11 @@ import androidx.activity.viewModels
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.fragment.app.FragmentActivity
+import androidx.activity.ComponentActivity
 import com.gbl.canoe.hawi.core.AppViewModel
-import com.gbl.canoe.hawi.core.HardwareKey
 import com.gbl.canoe.hawi.ui.AppScreen
 
-class MainActivity : FragmentActivity() {
+class MainActivity : ComponentActivity() {
     private val vm: AppViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -33,20 +32,6 @@ class MainActivity : FragmentActivity() {
 
             LaunchedEffect(state.requestFile) {
                 state.requestFile?.let { picker.launch(arrayOf(it.mime)) }
-            }
-
-            LaunchedEffect(state.signRequest) {
-                state.signRequest?.let { req ->
-                    HardwareKey.sign(this@MainActivity, req.digestInfo,
-                        object : HardwareKey.SignCallback {
-                            override fun onSigned(signature: ByteArray) {
-                                vm.onSignResult(signature)
-                            }
-                            override fun onFailed(message: String) {
-                                vm.onSignResult(null)
-                            }
-                        })
-                }
             }
 
             val logExport = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri -> vm.exportLogs(uri) }

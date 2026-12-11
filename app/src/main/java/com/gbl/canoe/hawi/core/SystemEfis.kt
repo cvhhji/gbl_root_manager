@@ -15,13 +15,12 @@ import com.gbl.canoe.hawi.R
 enum class SystemEfi(
     val asset: String,
     val destName: String?,
-    val signable: Boolean,
     val labelRes: Int,
 ) {
-    BDS("BDS.efi", null, false, R.string.sys_efi_bds),
-    REBOOT_TOOLS("components/efisp/tools/RebootTools.efi", "tools/RebootTools.efi", true, R.string.sys_efi_reboot),
-    BL_TOOLS("components/efisp/tools/BLTools.efi", "tools/BLTools.efi", true, R.string.sys_efi_bl),
-    ARB_TOOLS("components/efisp/tools/ArbTools.efi", "tools/ArbTools.efi", true, R.string.sys_efi_arb),
+    BDS("BDS.efi", null, R.string.sys_efi_bds),
+    REBOOT_TOOLS("components/efisp/tools/RebootTools.efi", "tools/RebootTools.efi", R.string.sys_efi_reboot),
+    BL_TOOLS("components/efisp/tools/BLTools.efi", "tools/BLTools.efi", R.string.sys_efi_bl),
+    ARB_TOOLS("components/efisp/tools/ArbTools.efi", "tools/ArbTools.efi", R.string.sys_efi_arb),
 }
 
 

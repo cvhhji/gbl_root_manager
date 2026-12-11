@@ -15,6 +15,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -139,7 +140,7 @@ private fun ManagementScreen(state: UiState, vm: AppViewModel, modifier: Modifie
                         Icon(painterResource(R.drawable.ic_gbl_mark), null, Modifier.size(42.dp), tint = MaterialTheme.colorScheme.primary)
                         Column(Modifier.weight(1f)) {
                             Text("GBL Manager", style = MaterialTheme.typography.titleLarge)
-                            Text(state.platform.ifEmpty { stringResource(R.string.platform_pending) }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                            Text(Platform.values().firstOrNull { it.repo == state.platform }?.displayName ?: stringResource(R.string.platform_pending), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                         }
                         Text(if (state.rootGranted) "ROOT" else "—", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                     }
@@ -156,6 +157,28 @@ private fun ManagementScreen(state: UiState, vm: AppViewModel, modifier: Modifie
         }
         if (ready) {
             item {
+                val sectionKey = "section-${state.platform}"
+                var section by rememberSaveable(sectionKey) { mutableStateOf(if (state.info["boot.efi"] == "1" && state.info["menu"] == "1") "manage" else "install") }
+                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("install" to R.string.nav_install, "manage" to R.string.maintenance_title, "images" to R.string.nav_images).forEach { (key, label) ->
+                            FilterChip(selected = section == key, onClick = { section = key }, modifier = Modifier.weight(1f),
+                                enabled = !state.busy, label = { Text(stringResource(label), Modifier.fillMaxWidth(), textAlign = TextAlign.Center) })
+                        }
+                    }
+                    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                        Column(Modifier.padding(16.dp)) {
+                            ToggleRow(stringResource(R.string.backup_images), stringResource(R.string.backup_images_hint), state.backupImages, !state.busy, vm::setBackupImages)
+                        }
+                    }
+                    when (section) {
+                        "install" -> DeploymentPanel(state, vm)
+                        "images" -> ImagePatchPanel(state, vm)
+                        else -> MaintenancePanel(state, vm)
+                    }
+                }
+            }
+            item {
                 Panel(stringResource(R.string.installed_components), Icons.Rounded.Verified) {
                     StatusRow("boot.efi", stringResource(if (state.info["boot.efi"] == "1") R.string.file_present else R.string.not_installed), state.info["boot.efi"] == "1")
                     StatusRow(stringResource(if (hawi) R.string.bds_location_hawi else R.string.bds_location_canoe), stringResource(if (state.info["menu"] == "1") R.string.file_present else R.string.not_installed), state.info["menu"] == "1")
@@ -166,31 +189,6 @@ private fun ManagementScreen(state: UiState, vm: AppViewModel, modifier: Modifie
                         "none" -> R.string.entry_state_none
                         else -> R.string.entry_state_unknown
                     }))
-                }
-            }
-            item { DeploymentPanel(state, vm) }
-            item {
-                Panel(stringResource(R.string.maintenance_title), Icons.Rounded.Tune) {
-                    ActionRow(stringResource(R.string.components_title), stringResource(if (hawi) R.string.components_hawi else R.string.components_canoe), Icons.Rounded.SystemUpdateAlt, !state.busy && state.info["boot.efi"] == "1") { vm.requestUpdateComponents() }
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    ActionRow(stringResource(R.string.ota_btn), stringResource(if (hawi) R.string.ota_short_hawi else R.string.ota_short_canoe), Icons.Rounded.SwapHoriz, !state.busy && state.info["boot.efi"] == "1") { vm.requestOtaUpdate() }
-                    if (hawi) {
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        ActionRow(stringResource(R.string.stage_entry), stringResource(R.string.entry_short), Icons.Rounded.Login, !state.busy && state.info["menu"] == "1") { vm.requestRepairEntry() }
-                    }
-                }
-            }
-            item {
-                Panel(stringResource(R.string.partition_tools), Icons.Rounded.BuildCircle) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        FilterChip(!state.patchOther, { vm.setPatchOther(false) }, label = { Text(stringResource(R.string.current_slot, state.info["slot"].orEmpty())) }, enabled = !state.busy)
-                        FilterChip(state.patchOther, { vm.setPatchOther(true) }, label = { Text(stringResource(R.string.other_slot)) }, enabled = !state.busy)
-                    }
-                    Text(stringResource(R.string.patch_selection_shared), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    ToggleRow(stringResource(R.string.preview_only), stringResource(R.string.preview_hint), state.preview, !state.busy, vm::setPreview)
-                    OutlinedButton(onClick = vm::requestPatchPartitions, enabled = !state.busy && (state.firstStage || state.vendorBoot), modifier = Modifier.fillMaxWidth()) {
-                        Text(stringResource(if (state.preview) R.string.generate_images else R.string.patch_title))
-                    }
                 }
             }
         }
@@ -206,8 +204,56 @@ private fun ManagementScreen(state: UiState, vm: AppViewModel, modifier: Modifie
                 TextButton(onClick = vm::openLogs) { Text(stringResource(R.string.view_patch_log)) }
             }
         }
-        if (state.info["backup"].orEmpty().isNotBlank()) item {
-            Text(stringResource(R.string.latest_backup, state.info["backup"].orEmpty()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun PatchOptions(state: UiState, firstStage: Boolean, vendorBoot: Boolean, onFirstStage: (Boolean) -> Unit, onVendorBoot: (Boolean) -> Unit) {
+    ToggleRow(stringResource(R.string.patch_first_stage), stringResource(R.string.first_stage_hint), firstStage, !state.busy, onFirstStage)
+    ToggleRow(stringResource(R.string.patch_vendor_boot), stringResource(if (state.info["vendor_boot_supported"] == "1") R.string.vendor_hint else R.string.vendor_unsupported), vendorBoot, !state.busy && state.info["vendor_boot_supported"] == "1", onVendorBoot)
+}
+
+@Composable
+private fun MaintenancePanel(state: UiState, vm: AppViewModel) {
+    val hawi = state.platform == "gbl_root_hawi"
+    Panel(stringResource(R.string.maintenance_title), Icons.Rounded.Tune) {
+        ActionRow(stringResource(R.string.components_title), stringResource(R.string.components_hint), Icons.Rounded.SystemUpdateAlt, !state.busy && state.info["boot.efi"] == "1") { vm.requestUpdateComponents() }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        ActionRow(stringResource(R.string.ota_btn), stringResource(if (hawi) R.string.ota_short_hawi else R.string.ota_short_canoe), Icons.Rounded.SwapHoriz, !state.busy && state.info["boot.efi"] == "1") { vm.requestOtaUpdate() }
+        Text(stringResource(R.string.ota_patch_options), style = MaterialTheme.typography.labelMedium)
+        PatchOptions(state, state.firstStage, state.vendorBoot, vm::setFirstStage, vm::setVendorBoot)
+        if (hawi) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            ActionRow(stringResource(R.string.stage_entry), stringResource(R.string.entry_short), Icons.Rounded.Login, !state.busy && state.info["menu"] == "1") { vm.requestRepairEntry() }
+        }
+    }
+}
+
+@Composable
+private fun ImagePatchPanel(state: UiState, vm: AppViewModel) {
+    Panel(stringResource(R.string.partition_tools), Icons.Rounded.BuildCircle) {
+        Text(stringResource(R.string.image_patch_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            FilterChip(!state.patchOther, { vm.setPatchOther(false) }, label = { Text(stringResource(R.string.current_slot, state.info["slot"].orEmpty())) }, enabled = !state.busy)
+            FilterChip(state.patchOther, { vm.setPatchOther(true) }, label = { Text(stringResource(R.string.other_slot)) }, enabled = !state.busy)
+        }
+        PatchOptions(state, state.imageFirstStage, state.imageVendorBoot, vm::setImageFirstStage, vm::setImageVendorBoot)
+        ToggleRow(stringResource(R.string.preview_only), stringResource(R.string.preview_hint), state.preview, !state.busy, vm::setPreview)
+        Button(onClick = vm::requestPatchPartitions, enabled = !state.busy && (state.imageFirstStage || state.imageVendorBoot), modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)) {
+            Text(stringResource(if (state.preview) R.string.generate_images else R.string.patch_title))
+        }
+    }
+}
+
+@Composable
+private fun InstallStep(number: Int, title: String, detail: String) {
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(Modifier.size(26.dp).clip(RoundedCornerShape(9.dp)).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
+            Text(number.toString(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -231,10 +277,10 @@ private fun DeploymentPanel(state: UiState, vm: AppViewModel) {
     var advanced by remember { mutableStateOf(false) }
     val ready = !state.busy && deploy.currentLabel != null && deploy.slotVulnerable != null && (deploy.slotVulnerable == true || deploy.vulnVerified == true)
     Panel(stringResource(R.string.full_install_title), Icons.Rounded.RocketLaunch) {
-        Text(stringResource(if (hawi) R.string.install_path_hawi else R.string.install_path_canoe), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(stringResource(R.string.install_intro), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.background).padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(stringResource(if (hawi) R.string.deploy_section_android_esp else R.string.deploy_section_current), style = MaterialTheme.typography.labelMedium)
-            Text(deploy.currentLabel ?: stringResource(R.string.deploy_status_none), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+            InstallStep(1, stringResource(if (hawi) R.string.deploy_section_android_esp else R.string.deploy_section_current), deploy.currentLabel ?: stringResource(R.string.deploy_status_none))
+            Text(stringResource(R.string.loader_output), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { vm.usePartitionCurrent() }, enabled = !state.busy, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.read_partition)) }
@@ -251,9 +297,11 @@ private fun DeploymentPanel(state: UiState, vm: AppViewModel) {
                 }
             }
         }
+        InstallStep(2, stringResource(if (hawi) R.string.bds_location_hawi else R.string.bds_location_canoe), stringResource(if (hawi) R.string.menu_destination_hawi else R.string.menu_destination_canoe))
+        InstallStep(3, if (hawi) "UefiSecApp${state.info["slot"].orEmpty()}" else stringResource(R.string.boot_entry_canoe), stringResource(if (hawi) R.string.entry_install_hawi else R.string.entry_install_canoe))
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        ToggleRow(stringResource(R.string.patch_first_stage), stringResource(R.string.first_stage_hint), state.firstStage, !state.busy, vm::setFirstStage)
-        ToggleRow(stringResource(R.string.patch_vendor_boot), stringResource(R.string.vendor_hint), state.vendorBoot, !state.busy, vm::setVendorBoot)
+        Text(stringResource(R.string.install_patch_options), style = MaterialTheme.typography.labelMedium)
+        PatchOptions(state, state.firstStage, state.vendorBoot, vm::setFirstStage, vm::setVendorBoot)
         Button(onClick = vm::requestDeploy, enabled = ready, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp), shape = RoundedCornerShape(16.dp)) {
             Icon(Icons.Rounded.InstallMobile, null, Modifier.size(20.dp))
             Spacer(Modifier.width(10.dp))
@@ -293,13 +341,6 @@ private fun SettingsScreen(state: UiState, vm: AppViewModel, modifier: Modifier,
                     }
                 }
             }
-        } }
-        item { Panel(stringResource(R.string.sb_state_title), Icons.Rounded.Security) {
-            Text(stringResource(when (state.sbState) { SbState.ENABLED -> R.string.sb_state_enabled; SbState.DEGRADED -> R.string.sb_state_degraded; else -> R.string.sb_state_disabled }), color = MaterialTheme.colorScheme.primary)
-            Text(stringResource(R.string.sb_key_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (state.sbState == SbState.DEGRADED) Text(stringResource(R.string.sb_degraded_hint), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-            Button(onClick = vm::requestEnableSecureBoot, enabled = !state.busy && state.rootGranted && state.entries.isNotEmpty(), modifier = Modifier.fillMaxWidth()) { Text(stringResource(if (state.sbState == SbState.DISABLED) R.string.sb_enable_run else R.string.sb_resign)) }
-            if (state.sbState != SbState.DISABLED) OutlinedButton(onClick = vm::requestDisableSecureBoot, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.sb_disable_run)) }
         } }
         item { Panel(stringResource(R.string.about_app), Icons.Rounded.Info) {
             StatusRow(stringResource(R.string.app_version), "1.0.02")

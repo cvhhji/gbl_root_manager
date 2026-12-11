@@ -16,6 +16,45 @@ trace() { printf '[%s][%s] %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$PLATFORM" "$*"
 hash_file() { sha256sum "$1" | awk '{print $1}'; }
 image_bytes() { if [ -b "$1" ]; then blockdev --getsize64 "$1"; else stat -c %s "$1"; fi; }
 slot() { case "$(getprop ro.boot.slot_suffix)" in _a) echo _a ;; _b) echo _b ;; *) die 'Cannot determine current slot' ;; esac; }
+vendor_boot_supported() {
+  for property in ro.product.manufacturer ro.product.brand ro.product.vendor.manufacturer ro.product.vendor.brand; do
+    case "$(getprop "$property" | tr '[:upper:]' '[:lower:]')" in oneplus) return 0 ;; esac
+  done
+  return 1
+}
+app_output_dir() {
+  output_dir=$1 owner=$2
+  case "$owner" in '' | *[!0-9]*) die 'Invalid output owner' ;; esac
+  [ "$owner" -ge 10000 ] || die 'Invalid output owner'
+  files_root=$(readlink -f "/data/user/$((owner / 100000))/com.gbl.canoe.hawi/files")
+  [ -n "$files_root" ] && [ -d "$output_dir" ] && [ ! -L "$output_dir" ] || die 'Invalid image output directory'
+  case "${output_dir##*/}" in patched-images-* | original-images-*) ;; *) die 'Invalid image output directory' ;; esac
+  [ "$(readlink -f "$output_dir")" = "$files_root/${output_dir##*/}" ] || die 'Invalid image output directory'
+  [ "$(stat -c %u "$output_dir")" = "$owner" ] || die 'Invalid output directory owner'
+}
+save_original() (
+  [ -n "${EFI_MANAGER_BACKUP_DIR:-}" ] || return 0
+  name=$1 source=$2
+  case "$name" in init_boot_[ab].img | vendor_boot_[ab].img | abl_[ab].img | android_esp_[ab].img | uefisecapp_[ab].img | efisp.img) ;; *) die 'Invalid original image name' ;; esac
+  app_output_dir "$EFI_MANAGER_BACKUP_DIR" "${EFI_MANAGER_BACKUP_OWNER:-}"
+  destination=$output_dir/$name
+  [ ! -L "$destination" ] || die 'Linked original image'
+  [ ! -f "$destination" ] || return 0
+  [ -f "$source" ] || [ -b "$source" ] || die 'Original image is missing'
+  before=$(hash_file "$source")
+  (set -C; cat "$source" >"$destination") || die 'Cannot create original image copy'
+  [ "$before" = "$(hash_file "$destination")" ] && [ "$before" = "$(hash_file "$source")" ] || die 'Original image changed during backup'
+  chmod 0600 "$destination"
+  chown "$owner:$owner" "$destination"
+  trace "Original image prepared: $name, sha256=$before"
+)
+cleanup_legacy_backups() {
+  legacy=$BASE/backups
+  [ ! -e "$legacy" ] && [ ! -L "$legacy" ] && return 0
+  [ -d "$legacy" ] && [ ! -L "$legacy" ] || die 'Unexpected legacy backup path'
+  [ "$(readlink -f "$legacy")" = "$(readlink -f "$BASE")/backups" ] || die 'Unexpected legacy backup location'
+  rm -rf -- "$legacy"
+}
 platform_check() {
   actual=$(getprop ro.soc.model | tr '[:lower:]' '[:upper:]')
   actual=${actual%%-*}
@@ -65,7 +104,11 @@ cleanup() {
       fi
       sleep 1
     done
-    if [ "${COMMITTED:-0}" != 1 ]; then rollback || status=1; fi
+    restore_failed=0
+    if [ "${COMMITTED:-0}" != 1 ]; then rollback || { status=1; restore_failed=1; }; fi
+    if [ "$restore_failed" = 0 ] && [ -n "${BACKUP:-}" ]; then
+      case "$BACKUP" in "$BASE"/transactions/*) [ ! -L "$BACKUP" ] && rm -rf -- "$BACKUP" || status=1 ;; *) status=1 ;; esac
+    fi
   fi
   [ -z "$WORK" ] || rm -rf "$WORK"
   if [ "${COMMAND_HELD:-0}" = 1 ]; then rm -f "$LOCK/command/pid"; rmdir "$LOCK/command" || status=1; fi
@@ -91,7 +134,7 @@ acquire() {
     trap cleanup EXIT
     printf '%s\n' "$$" >"$LOCK/pid"
     printf '%s\n' "$token" >"$LOCK/token"
-    BACKUP=$BASE/backups/$(date +%Y%m%d-%H%M%S)-$$
+    BACKUP=$BASE/transactions/$(date +%Y%m%d-%H%M%S)-$$
     mkdir -p "$BACKUP"
     printf '%s\n' "$BACKUP" >"$LOCK/backup"
     for module_lock in /data/adb/modules/fake_bl_efisp/tmp/flash.lock /data/adb/modules/gbl_root_hawi/tmp/flash.lock; do
@@ -114,6 +157,7 @@ backup_file() (
     cp "$target" "$BACKUP/$name"
     [ "$(hash_file "$target")" = "$(hash_file "$BACKUP/$name")" ] || die 'Backup verification failed'
     printf 'file|%s\n' "$target" >>"$BACKUP/journal"
+    if [ -b "$target" ]; then save_original "${target##*/}.img" "$BACKUP/$name"; fi
   else
     printf 'absent|%s\n' "$target" >>"$BACKUP/journal"
   fi
@@ -222,6 +266,7 @@ config_unmount() {
 patch_loader() {
   input=$1 output=$2 owner=${3:-0}
   case "$owner" in '' | *[!0-9]*) die 'Invalid owner' ;; esac
+  if [ -b "$input" ]; then save_original "${input##*/}.img" "$input"; fi
   trace "Loader input: $input, bytes=$(image_bytes "$input"), sha256=$(hash_file "$input")"
   mkdir "$WORK/extract"
   "$BINDIR/extractfv" -o "$WORK/extract" -v "$input"
@@ -235,6 +280,7 @@ patch_loader() {
 }
 inspect() {
   printf 'model=%s\nsoc=%s\nfirmware=%s\nslot=%s\n' "$(getprop ro.product.model)" "$(getprop ro.soc.model)" "$(getprop ro.build.version.incremental)" "$(slot)"
+  if vendor_boot_supported; then printf 'vendor_boot_supported=1\n'; else printf 'vendor_boot_supported=0\n'; fi
   for name in boot.efi boot_backup.efi settings.fat MENU.ID; do
     if [ -s "$DEST/$name" ]; then printf '%s=1\n' "$name"; else printf '%s=0\n' "$name"; fi
   done
@@ -245,12 +291,15 @@ inspect() {
   else
     if [ "$(dd if="$BY/efisp" bs=2 count=1 2>/dev/null)" = MZ ]; then printf 'menu=1\n'; else printf 'menu=0\n'; fi
   fi
-  printf 'backup=%s\n' "$(ls -td "$BASE"/backups/* 2>/dev/null | head -n 1)"
 }
 patch_partitions() (
   first=$1 vendor=$2 target=${3:-$(slot)} preview=${4:-0}
   case "$first:$vendor:$preview" in 1:0:0 | 0:1:0 | 1:1:0 | 1:0:1 | 0:1:1 | 1:1:1) ;; *) die 'Invalid patch options' ;; esac
   case "$target" in _a | _b) ;; *) die 'Invalid target slot' ;; esac
+  if [ "$vendor" = 1 ]; then vendor_boot_supported || die 'vendor_boot patch is only available on OnePlus devices'; fi
+  if [ "$preview" = 1 ]; then
+    app_output_dir "${5:-}" "${6:-}"
+  fi
   trace "Partition patches: target=$target, first-stage=$first, vendor_boot=$vendor, preview=$preview"
   for name in init_boot vendor_boot; do
     case "$name:$first:$vendor" in init_boot:0:* | vendor_boot:*:0) continue ;; esac
@@ -259,13 +308,17 @@ patch_partitions() (
     dd if="$node" of="$WORK/$name.img" bs=4M
     before=$(hash_file "$node")
     [ "$before" = "$(hash_file "$WORK/$name.img")" ] || die 'Partition changed during preparation'
+    save_original "$name$target.img" "$WORK/$name.img"
     case "$name" in init_boot) action=patch_first_stage ;; vendor_boot) action=patch_vendor ;; esac
     "$BINDIR/patch_tools" "$action" "$WORK/$name.img" "$WORK/$name-patched.img"
     [ "$before" = "$(hash_file "$node")" ] || die 'Partition changed during patching'
     if [ "$preview" = 1 ]; then
-      mkdir -p "$BASE/preview/$PLATFORM"
-      cp "$WORK/$name-patched.img" "$BASE/preview/$PLATFORM/$name$target.img"
-      printf 'Preview: %s\n' "$BASE/preview/$PLATFORM/$name$target.img"
+      output=$output_dir/$name$target.img
+      (set -C; cat "$WORK/$name-patched.img" >"$output") || die 'Cannot create image output without overwriting'
+      [ "$(hash_file "$WORK/$name-patched.img")" = "$(hash_file "$output")" ] || die 'Generated image mismatch'
+      chmod 0600 "$output"
+      chown "$owner:$owner" "$output"
+      trace "Generated image: $name$target.img, sha256=$(hash_file "$output")"
     else
       write_block "$WORK/$name-patched.img" "$node"
       printf 'Patched and verified: %s%s\n' "$name" "$target"
@@ -311,8 +364,7 @@ update_components() {
   else
     write_block "$ROOT/BDS.efi" "$BY/efisp"
   fi
-  staged=${EFI_MANAGER_COMPONENTS:-$ROOT}
-  for name in RebootTools BLTools ArbTools; do put "$staged/efisp/tools/$name.efi" "$DEST/tools/$name.efi"; done
+  for name in RebootTools BLTools ArbTools; do put "$ROOT/efisp/tools/$name.efi" "$DEST/tools/$name.efi"; done
   remove_obsolete
   if [ ! -s "$DEST/MENU.ID" ]; then
     cat /proc/sys/kernel/random/uuid >"$WORK/MENU.ID"
@@ -415,6 +467,8 @@ acquire
 command=$1
 shift
 case "$command" in
+  cleanup-legacy-backups) cleanup_legacy_backups ;;
+  archive-input) save_original "$2" "$1" ;;
   legacy-records)
     if [ "$PLATFORM" = hawi ]; then
       config_mounted || exit 1

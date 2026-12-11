@@ -6,7 +6,8 @@ import java.util.concurrent.TimeUnit
 
 class RootShell {
     @Volatile private var operationToken: String? = null
-    @Volatile private var componentDir: String? = null
+    @Volatile private var originalDir: String? = null
+    private var originalOwner: Int = 0
     private var session: Process? = null
     private var sessionError = StringBuilder()
     private var sessionOutput = StringBuilder()
@@ -15,9 +16,8 @@ class RootShell {
 
     private fun snapshot(buffer: StringBuilder): String = synchronized(buffer) { buffer.toString() }
 
-    fun setComponents(path: String?) { componentDir = path }
 
-    @Synchronized fun beginOperation(backend: String): Result {
+    @Synchronized fun beginOperation(backend: String, originals: String? = null, owner: Int = 0): Result {
         if (session != null) return Result(1, "", "Another operation is running")
         val token = java.util.UUID.randomUUID().toString()
         var started: Process? = null
@@ -52,6 +52,8 @@ class RootShell {
             } else {
                 session = process
                 operationToken = token
+                originalDir = originals
+                originalOwner = owner
                 Result(0, "", "")
             }
         } catch (e: Exception) {
@@ -79,7 +81,7 @@ class RootShell {
         } finally {
             if (ended) session = null
             operationToken = null
-            componentDir = null
+            originalDir = null
         }
     }
 
@@ -96,7 +98,8 @@ class RootShell {
         return try {
             val p = Runtime.getRuntime().exec(arrayOf("su", "-c",
                 (operationToken?.let { "export EFI_MANAGER_TOKEN=" + q(it) + "; " } ?: "") +
-                (componentDir?.let { "export EFI_MANAGER_COMPONENTS=" + q(it) + "; " } ?: "") + script))
+                (originalDir?.let { "export EFI_MANAGER_BACKUP_DIR=" + q(it) + " EFI_MANAGER_BACKUP_OWNER=$originalOwner; " } ?: "") +
+                script))
             val outBox = arrayOf("")
             val errBox = arrayOf("")
             val tOut = Thread { outBox[0] = p.inputStream.bufferedReader().readText() }.apply { isDaemon = true }
