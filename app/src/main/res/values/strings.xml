@@ -255,4 +255,9 @@
     <string name="backup_images_hint">Off by default. Save images before changes to Download/GBLManager. Copies preserve their current contents, including existing root patches.</string>
     <string name="backup_saved">Original images backed up to: %1$s</string>
     <string name="backup_export_failed">Image backup could not be saved. This operation was not committed; see the full log.</string>
+    <string name="image_target_group">Target slot</string>
+    <string name="image_options_group">Patches and output</string>
+    <string name="install_targets_group">Boot component destinations</string>
+    <string name="appearance_mode_group">Display mode</string>
+    <string name="accent_group">Accent color</string>
 </resources>

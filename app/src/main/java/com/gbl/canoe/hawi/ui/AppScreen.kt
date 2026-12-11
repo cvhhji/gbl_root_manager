@@ -98,12 +98,25 @@ fun AppScreen(state: UiState, staged: File?, vm: AppViewModel, onExit: () -> Uni
 
 @Composable
 private fun Panel(title: String, icon: ImageVector, content: @Composable ColumnScope.() -> Unit) {
-    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
                     Icon(icon, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
                 }
+                Text(title, style = MaterialTheme.typography.titleMedium)
+            }
+            content()
+        }
+    }
+}
+
+@Composable
+private fun OptionGroup(title: String, icon: ImageVector? = null, content: @Composable ColumnScope.() -> Unit) {
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f))) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                icon?.let { Icon(it, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary) }
                 Text(title, style = MaterialTheme.typography.titleMedium)
             }
             content()
@@ -136,7 +149,7 @@ private fun ManagementScreen(state: UiState, vm: AppViewModel, modifier: Modifie
     val ready = state.rootGranted && state.phase == Phase.READY
     LazyColumn(modifier, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item {
-            Card(shape = RoundedCornerShape(26.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+            Card(shape = RoundedCornerShape(26.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
                 Column(Modifier.fillMaxWidth().padding(22.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         Icon(painterResource(R.drawable.ic_gbl_mark), null, Modifier.size(42.dp), tint = MaterialTheme.colorScheme.primary)
@@ -220,12 +233,7 @@ private fun MaintenancePanel(state: UiState, vm: AppViewModel) {
     Panel(stringResource(R.string.maintenance_title), Icons.Rounded.Tune) {
         ActionRow(stringResource(R.string.components_title), stringResource(R.string.components_hint), Icons.Rounded.SystemUpdateAlt, !state.busy && state.info["boot.efi"] == "1") { vm.requestUpdateComponents() }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Icon(Icons.Rounded.SwapHoriz, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
-                    Text(stringResource(R.string.ota_title), style = MaterialTheme.typography.titleMedium)
-                }
+        OptionGroup(stringResource(R.string.ota_title), Icons.Rounded.SwapHoriz) {
                 Text(stringResource(if (hawi) R.string.ota_short_hawi else R.string.ota_short_canoe), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 StatusRow(stringResource(R.string.target_slot), Slot.fromSuffix(state.info["slot"])?.other?.label ?: "—")
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -234,7 +242,6 @@ private fun MaintenancePanel(state: UiState, vm: AppViewModel) {
                 Button(onClick = vm::requestOtaUpdate, enabled = !state.busy && state.info["boot.efi"] == "1", modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                     Text(stringResource(R.string.ota_run))
                 }
-            }
         }
         if (hawi) {
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -247,14 +254,19 @@ private fun MaintenancePanel(state: UiState, vm: AppViewModel) {
 private fun ImagePatchPanel(state: UiState, vm: AppViewModel) {
     Panel(stringResource(R.string.partition_tools), Icons.Rounded.BuildCircle) {
         Text(stringResource(R.string.image_patch_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            FilterChip(!state.patchOther, { vm.setPatchOther(false) }, label = { Text(stringResource(R.string.current_slot, Slot.label(state.info["slot"]))) }, enabled = !state.busy)
-            FilterChip(state.patchOther, { vm.setPatchOther(true) }, label = { Text(stringResource(R.string.other_slot, Slot.fromSuffix(state.info["slot"])?.other?.label ?: "—")) }, enabled = !state.busy)
+        OptionGroup(stringResource(R.string.image_target_group), Icons.Rounded.SwapHoriz) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                FilterChip(!state.patchOther, { vm.setPatchOther(false) }, label = { Text(stringResource(R.string.current_slot, Slot.label(state.info["slot"]))) }, enabled = !state.busy)
+                FilterChip(state.patchOther, { vm.setPatchOther(true) }, label = { Text(stringResource(R.string.other_slot, Slot.fromSuffix(state.info["slot"])?.other?.label ?: "—")) }, enabled = !state.busy)
+            }
         }
-        PatchOptions(state, state.imageFirstStage, state.imageVendorBoot, vm::setImageFirstStage, vm::setImageVendorBoot)
-        ToggleRow(stringResource(R.string.preview_only), stringResource(R.string.preview_hint), state.preview, !state.busy, vm::setPreview)
-        Button(onClick = vm::requestPatchPartitions, enabled = !state.busy && (state.imageFirstStage || state.imageVendorBoot), modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)) {
-            Text(stringResource(if (state.preview) R.string.generate_images else R.string.patch_title))
+        OptionGroup(stringResource(R.string.image_options_group), Icons.Rounded.BuildCircle) {
+            PatchOptions(state, state.imageFirstStage, state.imageVendorBoot, vm::setImageFirstStage, vm::setImageVendorBoot)
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            ToggleRow(stringResource(R.string.preview_only), stringResource(R.string.preview_hint), state.preview, !state.busy, vm::setPreview)
+            Button(onClick = vm::requestPatchPartitions, enabled = !state.busy && (state.imageFirstStage || state.imageVendorBoot), modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)) {
+                Text(stringResource(if (state.preview) R.string.generate_images else R.string.patch_title))
+            }
         }
     }
 }
@@ -292,10 +304,9 @@ private fun DeploymentPanel(state: UiState, vm: AppViewModel) {
     val ready = !state.busy && deploy.currentLabel != null && deploy.slotVulnerable != null && (deploy.slotVulnerable == true || deploy.vulnVerified == true)
     Panel(stringResource(R.string.full_install_title), Icons.Rounded.RocketLaunch) {
         Text(stringResource(R.string.install_intro), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.background).padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        OptionGroup(stringResource(if (hawi) R.string.deploy_section_android_esp else R.string.deploy_section_current), Icons.Rounded.FolderOpen) {
             InstallStep(1, stringResource(if (hawi) R.string.deploy_section_android_esp else R.string.deploy_section_current), deploy.currentLabel ?: stringResource(R.string.deploy_status_none))
             Text(stringResource(R.string.loader_output), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { vm.usePartitionCurrent() }, enabled = !state.busy, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.read_partition)) }
             OutlinedButton(onClick = vm::pickDeployCurrentAbl, enabled = !state.busy, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.import_image)) }
@@ -311,11 +322,15 @@ private fun DeploymentPanel(state: UiState, vm: AppViewModel) {
                 }
             }
         }
-        InstallStep(2, stringResource(if (hawi) R.string.bds_location_hawi else R.string.bds_location_canoe), stringResource(if (hawi) R.string.menu_destination_hawi else R.string.menu_destination_canoe))
-        InstallStep(3, if (hawi) "UefiSecApp · ${Slot.label(state.info["slot"])}" else stringResource(R.string.boot_entry_canoe), stringResource(if (hawi) R.string.entry_install_hawi else R.string.entry_install_canoe))
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        Text(stringResource(R.string.install_patch_options), style = MaterialTheme.typography.labelMedium)
-        PatchOptions(state, state.firstStage, state.vendorBoot, vm::setFirstStage, vm::setVendorBoot)
+        }
+        OptionGroup(stringResource(R.string.install_targets_group), Icons.Rounded.InstallMobile) {
+            InstallStep(2, stringResource(if (hawi) R.string.bds_location_hawi else R.string.bds_location_canoe), stringResource(if (hawi) R.string.menu_destination_hawi else R.string.menu_destination_canoe))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            InstallStep(3, if (hawi) "UefiSecApp · ${Slot.label(state.info["slot"])}" else stringResource(R.string.boot_entry_canoe), stringResource(if (hawi) R.string.entry_install_hawi else R.string.entry_install_canoe))
+        }
+        OptionGroup(stringResource(R.string.install_patch_options), Icons.Rounded.BuildCircle) {
+            PatchOptions(state, state.firstStage, state.vendorBoot, vm::setFirstStage, vm::setVendorBoot)
+        }
         Button(onClick = vm::requestDeploy, enabled = ready, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp), shape = RoundedCornerShape(16.dp)) {
             Icon(Icons.Rounded.InstallMobile, null, Modifier.size(20.dp))
             Spacer(Modifier.width(10.dp))
@@ -345,17 +360,21 @@ private fun SettingsScreen(state: UiState, vm: AppViewModel, modifier: Modifier,
     val platform = Platform.values().firstOrNull { it.repo == state.platform }
     LazyColumn(modifier, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item { Panel(stringResource(R.string.appearance_title), Icons.Rounded.Palette) {
+            OptionGroup(stringResource(R.string.appearance_mode_group)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("system" to R.string.theme_system, "light" to R.string.theme_light, "dark" to R.string.theme_dark).forEach { (key, label) ->
                     FilterChip(state.appearance == key, { vm.setAppearance(key) }, label = { Text(stringResource(label)) })
                 }
             }
+            }
+            OptionGroup(stringResource(R.string.accent_group)) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 listOf("blue" to Color(0xFF007AFF), "green" to Color(0xFF0E9F6E), "violet" to Color(0xFF6C5CE7), "amber" to Color(0xFFD97706)).forEach { (key, color) ->
                     FilledIconButton(onClick = { vm.setAccent(key) }, colors = IconButtonDefaults.filledIconButtonColors(containerColor = color), modifier = Modifier.size(42.dp)) {
                         Icon(if (state.accent == key) Icons.Rounded.Check else Icons.Rounded.Circle, stringResource(when (key) { "green" -> R.string.accent_green; "violet" -> R.string.accent_violet; "amber" -> R.string.accent_amber; else -> R.string.accent_blue }), Modifier.size(if (state.accent == key) 24.dp else 10.dp), tint = Color.White)
                     }
                 }
+            }
             }
         } }
         item { Panel(stringResource(R.string.backup_settings), Icons.Rounded.Backup) {
@@ -365,6 +384,7 @@ private fun SettingsScreen(state: UiState, vm: AppViewModel, modifier: Modifier,
             StatusRow(stringResource(R.string.app_version), BuildConfig.VERSION_NAME)
             StatusRow(stringResource(R.string.app_author), "zaomi")
             SelectionContainer { Text("com.gbl.canoe.hawi", style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace) }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             platform?.let {
                 FilledTonalButton(onClick = { uriHandler.openUri("https://github.com/cvhhji/${it.repo}") }, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Rounded.Code, null, Modifier.size(20.dp))
@@ -384,14 +404,16 @@ private fun LogsScreen(state: UiState, vm: AppViewModel, modifier: Modifier) {
         if (state.log.isNotEmpty() && list.firstVisibleItemIndex >= state.log.size - 18) list.animateScrollToItem(state.log.lastIndex)
     }
     Column(modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Panel(stringResource(R.string.log_title), Icons.Rounded.ReceiptLong) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilledTonalButton(onClick = vm::requestLogExport) { Icon(Icons.Rounded.IosShare, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.export_log)) }
             TextButton(onClick = vm::clearLog, enabled = !state.busy) { Text(stringResource(R.string.logs_clear)) }
         }
-        Text(state.platform, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+        Text(Platform.values().firstOrNull { it.repo == state.platform }?.displayName.orEmpty(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+        }
         if (state.log.isEmpty()) Centered(stringResource(R.string.logs_empty))
         else SelectionContainer {
-            LazyColumn(Modifier.fillMaxSize().clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surface).padding(16.dp), state = list, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            LazyColumn(Modifier.fillMaxSize().clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(16.dp), state = list, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(state.log) { Text(it, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace) }
             }
         }
@@ -423,6 +445,7 @@ private fun ColumnScope.EntryList(state: UiState, vm: AppViewModel) {
             with(density) { 6.dp.toPx() }
     }
 
+    Panel(stringResource(R.string.tab_entries), Icons.Rounded.FolderOpen) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Button(onClick = { vm.save() }, enabled = !state.busy) {
@@ -431,6 +454,7 @@ private fun ColumnScope.EntryList(state: UiState, vm: AppViewModel) {
         Text(stringResource(R.string.hint_drag),
             modifier = Modifier.weight(1f),
             style = MaterialTheme.typography.bodySmall)
+    }
     }
 
     LazyColumn(
@@ -454,7 +478,7 @@ private fun ColumnScope.EntryList(state: UiState, vm: AppViewModel) {
                 colors = CardDefaults.elevatedCardColors(
                     containerColor = if (isDragging)
                         MaterialTheme.colorScheme.primaryContainer
-                    else MaterialTheme.colorScheme.surface,
+                    else MaterialTheme.colorScheme.surfaceContainerHigh,
                 ),
             ) {
                 Row(Modifier.padding(start = 4.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
