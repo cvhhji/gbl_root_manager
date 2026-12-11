@@ -56,7 +56,7 @@ make assets \
   HAWI_PAYLOAD=/path/to/hawi-payload.zip \
   CANOE_REVISION=<40-character-commit> \
   HAWI_REVISION=<40-character-commit>
-make build
+./gradlew assembleRelease
 ```
 
 Release builds also require the established signing identity, which is not included in the source. See [Building](https://github.com/cvhhji/gbl_root_manager/wiki/Building) for payload and signing configuration.

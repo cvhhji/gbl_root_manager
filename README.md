@@ -56,7 +56,7 @@ make assets \
   HAWI_PAYLOAD=/path/to/hawi-payload.zip \
   CANOE_REVISION=<40位提交号> \
   HAWI_REVISION=<40位提交号>
-make build
+./gradlew assembleRelease
 ```
 
 正式构建还需配置发布签名，私钥不随源码分发。完整依赖、组件生成和签名变量见 [构建指南](https://github.com/cvhhji/gbl_root_manager/wiki/Building)。
