@@ -23,6 +23,11 @@ data class BootEntry(
     val isSystem: Boolean
         get() = SYSTEM_BOOT_ENTRIES.any { targets(it.target) }
 
+    val isBundledTool: Boolean
+        get() = SystemEfi.values().any { efi ->
+            efi.destName?.let { targets("\\efisp\\" + it.replace('/', '\\')) } == true
+        }
+
     fun toLine(): String = buildString {
         append(name)
         append(':')
@@ -35,6 +40,9 @@ data class BootEntry(
         private var nextId = 1L
 
         fun newId(): Long = nextId++
+
+        fun fromLines(lines: List<String>): List<BootEntry> =
+            lines.mapNotNull(::parse).filterNot { it.isBundledTool }
 
         fun parse(line: String): BootEntry? {
             val text = line.trim()

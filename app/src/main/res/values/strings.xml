@@ -260,4 +260,5 @@
     <string name="install_targets_group">Boot component destinations</string>
     <string name="appearance_mode_group">Display mode</string>
     <string name="accent_group">Accent color</string>
+    <string name="selected_source">Selected source</string>
 </resources>

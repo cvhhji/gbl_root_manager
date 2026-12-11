@@ -260,4 +260,5 @@
     <string name="install_targets_group">启动组件写入位置</string>
     <string name="appearance_mode_group">显示模式</string>
     <string name="accent_group">强调色</string>
+    <string name="selected_source">已选来源</string>
 </resources>

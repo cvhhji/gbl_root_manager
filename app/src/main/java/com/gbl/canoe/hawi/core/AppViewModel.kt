@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.gbl.canoe.hawi.R
 import com.gbl.canoe.hawi.root.RootShell
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -145,6 +146,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var pendingRenames: List<Pair<String, String>> = emptyList()
 
     private var sysUpdatePending = false
+    private var startupJob: Job? = null
 
     private fun s(id: Int) = getApplication<Application>().getString(id)
     private fun s(id: Int, vararg args: Any) =
@@ -182,11 +184,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun start() {
+        if (startupJob?.isActive == true) return
         if (::shell.isInitialized && _ui.value.phase != Phase.LOADING) return
         val app = getApplication<Application>()
         shell = RootShell()
         nativeDir = File(app.filesDir, "bin").apply { mkdirs() }
-        viewModelScope.launch { boot(app) }
+        startupJob = viewModelScope.launch { boot(app) }
     }
 
     private suspend fun installAssets(context: Application) = withContext(Dispatchers.IO) {
@@ -215,7 +218,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val mount = device.mountContainer(containerBytes)
                 logStep(mount)
                 if (mount.ok) {
-                    val entries = device.readEntries().orEmpty().mapNotNull { BootEntry.parse(it) }
+                    val entries = BootEntry.fromLines(device.readEntries().orEmpty())
                     update { copy(entries = entries) }
                 } else log(mount.message)
             }
@@ -232,7 +235,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun refresh() = viewModelScope.launch {
-        if (_ui.value.busy) return@launch
+        if (_ui.value.busy || _ui.value.phase == Phase.LOADING) return@launch
         if (!::device.isInitialized) { boot(getApplication()); return@launch }
         try { refreshInfo() } catch (e: Exception) { fail(e.message.orEmpty()) }
     }
@@ -290,7 +293,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun showReady(lines: List<String>, message: String) {
         update {
             copy(phase = Phase.READY, busy = false, message = message,
-                 entries = lines.mapNotNull { BootEntry.parse(it) })
+                 entries = BootEntry.fromLines(lines))
         }
 
     }
@@ -368,14 +371,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (operationFailed) return
         sysUpdatePending = false
         val lines = device.readEntries().orEmpty()
-        update { copy(entries = lines.mapNotNull { BootEntry.parse(it) }, message = s(R.string.sys_update_done)) }
+        update { copy(entries = BootEntry.fromLines(lines), message = s(R.string.sys_update_done)) }
     }
 
     private suspend fun syncSystemEntries() {
         val (d, p) = device.persistAddress() ?: error(s(R.string.err_no_persist_addr))
         val address = "$d,$p"
         val lines = device.readEntries() ?: error(s(R.string.payload_invalid))
-        val entries = lines.mapNotNull { BootEntry.parse(it) }.toMutableList()
+        val entries = BootEntry.fromLines(lines).toMutableList()
         var changed = lines != entries.map { it.toLine() }
 
         for (t in SYSTEM_BOOT_ENTRIES) {
@@ -636,7 +639,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val lines = device.readEntries().orEmpty()
         update {
             copy(phase = Phase.READY, busy = false, message = s(if (device.platform == Platform.CANOE && ui.efispClean) R.string.fresh_canoe_done else R.string.deploy_done),
-                entries = lines.mapNotNull { BootEntry.parse(it) },
+                entries = BootEntry.fromLines(lines),
                 deploy = deploy?.copy(done = true))
         }
 
@@ -787,7 +790,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         syncSystemEntries()
         if (operationFailed) return
         sysUpdatePending = false
-        val entries = device.readEntries().orEmpty().mapNotNull { BootEntry.parse(it) }
+        val entries = BootEntry.fromLines(device.readEntries().orEmpty())
         update { copy(message = result.message, entries = entries) }
     }
 

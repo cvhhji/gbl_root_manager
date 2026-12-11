@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -35,6 +36,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import androidx.core.view.WindowCompat
 import com.gbl.canoe.hawi.R
 import com.gbl.canoe.hawi.BuildConfig
 import com.gbl.canoe.hawi.core.*
@@ -45,6 +47,16 @@ import kotlin.math.abs
 @Composable
 fun AppScreen(state: UiState, staged: File?, vm: AppViewModel, onExit: () -> Unit) {
     ManagerTheme(state.appearance, state.accent) {
+        val view = LocalView.current
+        val dark = managerDark(state.appearance)
+        SideEffect {
+            (view.context as? android.app.Activity)?.window?.let { window ->
+                WindowCompat.getInsetsController(window, view).apply {
+                    isAppearanceLightStatusBars = !dark
+                    isAppearanceLightNavigationBars = !dark
+                }
+            }
+        }
         val tabs = listOf(
             Triple(Screen.MAIN, R.string.tab_manage, Icons.Rounded.SpaceDashboard),
             Triple(Screen.ENTRIES, R.string.tab_entries, Icons.Rounded.FolderOpen),
@@ -137,6 +149,12 @@ private fun StatusRow(label: String, value: String, success: Boolean = false) {
 }
 
 @Composable
+private fun optionChipColors() = FilterChipDefaults.filterChipColors(
+    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+    selectedLabelColor = MaterialTheme.colorScheme.primary,
+)
+
+@Composable
 private fun ToggleRow(title: String, detail: String, checked: Boolean, enabled: Boolean, action: (Boolean) -> Unit) {
     Surface(onClick = { action(!checked) }, enabled = enabled, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
         color = if (checked) MaterialTheme.colorScheme.primary.copy(alpha = 0.035f).compositeOver(MaterialTheme.colorScheme.surfaceContainerLow) else MaterialTheme.colorScheme.surfaceContainerLow,
@@ -187,7 +205,8 @@ private fun ManagementScreen(state: UiState, vm: AppViewModel, modifier: Modifie
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf("install" to R.string.nav_install, "manage" to R.string.maintenance_title, "images" to R.string.nav_images).forEach { (key, label) ->
                             FilterChip(selected = section == key, onClick = { section = key }, modifier = Modifier.weight(1f),
-                                enabled = !state.busy, label = { Text(stringResource(label), Modifier.fillMaxWidth(), textAlign = TextAlign.Center) })
+                                colors = optionChipColors(), enabled = !state.busy,
+                                label = { Text(stringResource(label), Modifier.fillMaxWidth(), textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis) })
                         }
                     }
                     ComponentsPanel(state)
@@ -262,8 +281,8 @@ private fun ImagePatchPanel(state: UiState, vm: AppViewModel) {
         Text(stringResource(R.string.image_patch_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         OptionGroup(stringResource(R.string.image_target_group), Icons.Rounded.SwapHoriz) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                FilterChip(!state.patchOther, { vm.setPatchOther(false) }, label = { Text(stringResource(R.string.current_slot, Slot.label(state.info["slot"]))) }, enabled = !state.busy)
-                FilterChip(state.patchOther, { vm.setPatchOther(true) }, label = { Text(stringResource(R.string.other_slot, Slot.fromSuffix(state.info["slot"])?.other?.label ?: "—")) }, enabled = !state.busy)
+                FilterChip(!state.patchOther, { vm.setPatchOther(false) }, label = { Text(stringResource(R.string.current_slot, Slot.label(state.info["slot"]))) }, colors = optionChipColors(), enabled = !state.busy)
+                FilterChip(state.patchOther, { vm.setPatchOther(true) }, label = { Text(stringResource(R.string.other_slot, Slot.fromSuffix(state.info["slot"])?.other?.label ?: "—")) }, colors = optionChipColors(), enabled = !state.busy)
             }
         }
         OptionGroup(stringResource(R.string.image_options_group), Icons.Rounded.BuildCircle) {
@@ -316,12 +335,10 @@ private fun DeploymentPanel(state: UiState, vm: AppViewModel) {
     Panel(stringResource(R.string.full_install_title), Icons.Rounded.RocketLaunch) {
         Text(stringResource(R.string.install_intro), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         OptionGroup(stringResource(if (hawi) R.string.deploy_section_android_esp else R.string.deploy_section_current), Icons.Rounded.FolderOpen) {
-            InstallStep(1, stringResource(if (hawi) R.string.deploy_section_android_esp else R.string.deploy_section_current), deploy.currentLabel ?: stringResource(R.string.deploy_status_none))
+            StatusRow(stringResource(R.string.selected_source), deploy.currentLabel ?: stringResource(R.string.deploy_status_none))
             Text(stringResource(R.string.loader_output), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { vm.usePartitionCurrent() }, enabled = !state.busy, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.read_partition)) }
-            OutlinedButton(onClick = vm::pickDeployCurrentAbl, enabled = !state.busy, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.import_image)) }
-        }
+            OutlinedButton(onClick = { vm.usePartitionCurrent() }, enabled = !state.busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.read_partition)) }
+            OutlinedButton(onClick = vm::pickDeployCurrentAbl, enabled = !state.busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.import_image)) }
         TextButton(onClick = { advanced = !advanced }, enabled = !state.busy) { Text(stringResource(R.string.more_sources)) }
         if (advanced) {
             ActionRow(stringResource(R.string.deploy_pick_patched), stringResource(R.string.keep_loader_hint), Icons.Rounded.Folder, !state.busy, vm::pickDeployPatchedEfi)
@@ -373,7 +390,7 @@ private fun SettingsScreen(state: UiState, vm: AppViewModel, modifier: Modifier,
             OptionGroup(stringResource(R.string.appearance_mode_group)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("system" to R.string.theme_system, "light" to R.string.theme_light, "dark" to R.string.theme_dark).forEach { (key, label) ->
-                    FilterChip(state.appearance == key, { vm.setAppearance(key) }, label = { Text(stringResource(label)) })
+                    FilterChip(state.appearance == key, { vm.setAppearance(key) }, label = { Text(stringResource(label)) }, colors = optionChipColors())
                 }
             }
             }

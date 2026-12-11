@@ -315,7 +315,7 @@ class Device(private val shell: RootShell, private val nativeDir: File,
                 if (slot == 1) result.add(0, entry) else result.add(entry)
             }
         }
-        return result.distinct()
+        return BootEntry.fromLines(result).map { it.toLine() }.distinct()
     }
 
     suspend fun initializeContainer(bytes: Long): Step {
@@ -327,7 +327,7 @@ class Device(private val shell: RootShell, private val nativeDir: File,
             if (!mount.ok) return mount
         }
         val entry = initialEntry() ?: return Step(false, s(R.string.err_no_persist_addr))
-        val existing = readEntries().orEmpty().mapNotNull { BootEntry.parse(it)?.toLine() }.toMutableList()
+        val existing = BootEntry.fromLines(readEntries().orEmpty()).map { it.toLine() }.toMutableList()
         for (line in legacyEntries()) {
             val candidate = BootEntry.parse(line) ?: continue
             if (existing.none { BootEntry.parse(it)?.targets(candidate.path) == true }) existing.add(line)

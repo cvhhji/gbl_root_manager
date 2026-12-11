@@ -46,7 +46,4 @@ val SYSTEM_BOOT_ENTRIES = listOf(
         "Android:(%s)\\efisp\\boot.efi"),
     SystemBootEntry(
         "Android Backup:(%s)\\efisp\\boot_backup.efi"),
-    SystemBootEntry("Android Tools\\Reboot Tools:(%s)\\efisp\\tools\\RebootTools.efi"),
-    SystemBootEntry("Android Tools\\BL Tools:(%s)\\efisp\\tools\\BLTools.efi"),
-    SystemBootEntry("Android Tools\\ARB Tools:(%s)\\efisp\\tools\\ArbTools.efi"),
 )
