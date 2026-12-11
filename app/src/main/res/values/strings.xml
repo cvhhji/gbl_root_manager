@@ -1,7 +1,7 @@
 <resources>
     <string name="app_name">EFI Manager</string>
 
-    <!-- Boot / status -->
+
     <string name="checking">Checking…</string>
     <string name="need_root">Root access required. Grant su to EFI Boot Mgr in Magisk / KernelSU / APatch, then reopen the app.</string>
     <string name="ready_initialized">Ready (initialized)</string>
@@ -9,12 +9,12 @@
     <string name="busy_download">Downloading vulnerable ABL…</string>
     <string name="busy_repo">No vulnerable ABL found in repo</string>
 
-    <!-- First run -->
+
     <string name="confirm_model_title">Confirm device and file</string>
-    <string name="confirm_model_body">Confirm your SoC is 8e5 / 8gen5 and you can provide an old vulnerable abl. It is NOT the current firmware ABL - it must match your device or be community-verified, otherwise you may hard-brick.</string>
+    <string name="confirm_model_body">Choose an older ABL that supports efisp and matches this device. Installing an incompatible ABL can prevent startup.</string>
     <string name="confirm_pick">Confirmed, pick file</string>
 
-    <!-- System component update on every normal start -->
+
     <string name="sys_efi_bds">BDS core</string>
     <string name="sys_efi_wrapper">Secure fastboot EFI</string>
     <string name="sys_efi_entries">system boot entries</string>
@@ -28,14 +28,16 @@
     <string name="err_sys_efi_asset">%1$s is missing from the app assets</string>
     <string name="log_sys_update">system components outdated: %1$s</string>
 
-    <!-- Deployment page -->
+
     <string name="deploy_title">Deployment</string>
-    <string name="deploy_settings_hint">Reinstall boot.efi/BDS and, when needed, the ABL. An existing config container is kept.</string>
+    <string name="deploy_settings_hint">Install or update the boot components for the detected platform. Existing configuration is kept.</string>
     <string name="deploy_settings_entry">Re-deploy</string>
     <string name="deploy_section_current">Current system loader image</string>
+    <string name="deploy_section_android_esp">Current system android_esp image</string>
+    <string name="deploy_pick_android_esp">Choose android_esp.img</string>
     <string name="deploy_section_vuln">ABL with the efisp vulnerability</string>
     <string name="deploy_pick_abl">Choose abl.elf/img</string>
-    <string name="deploy_pick_patched">Choose patched ABL (.efi)</string>
+    <string name="deploy_pick_patched">Choose patched boot.efi</string>
     <string name="deploy_from_partition">Read from partition</string>
     <string name="deploy_from_partition_label">Current slot ABL (partition)</string>
     <string name="deploy_cloud">Download from repo</string>
@@ -53,20 +55,20 @@
     <string name="deploy_busy">Deploying…</string>
     <string name="deploy_reboot_hint">Reboot the device to apply the deployment.</string>
     <string name="deploy_done">Deployment complete - reboot to apply</string>
-    <string name="deploy_need_current">Choose the current system ABL first</string>
+    <string name="deploy_need_current">Choose the current system loader image first</string>
     <string name="deploy_need_vuln">Provide a vulnerable ABL first</string>
-    <string name="deploy_err_not_abl">Not a valid ABL image</string>
+    <string name="deploy_err_not_abl">Cannot extract and patch this loader image</string>
     <string name="deploy_err_not_pe">Not a valid EFI image</string>
-    <string name="deploy_err_patch">Failed to patch the ABL</string>
+    <string name="deploy_err_patch">Failed to patch the loader</string>
     <string name="deploy_err_no_vuln">The selected ABL has no efisp vulnerability</string>
-    <string name="deploy_err_no_abl">Cannot locate the current slot ABL</string>
+    <string name="deploy_err_no_abl">Cannot locate the current slot loader partition</string>
     <string name="log_deploy_auto">container not initialized; opening deployment</string>
     <string name="log_container_kept">existing config container kept</string>
     <string name="msg_boot_cert_removed">BOOT_CERTS certificate removed</string>
     <string name="logs_clear">Clear</string>
     <string name="logs_empty">No log entries</string>
 
-    <!-- Entry list -->
+
     <string name="btn_save">Save &amp; sync</string>
     <string name="hint_drag">Drag ⠿ to reorder, tap to edit</string>
     <string name="entry_system">system</string>
@@ -80,7 +82,7 @@
     <string name="msg_system_protected">System entry - cannot be deleted or renamed</string>
     <string name="msg_staged">Staged - applies on save</string>
 
-    <!-- Add / edit dialog -->
+
     <string name="add_title">New boot entry</string>
     <string name="edit_title">Edit boot entry</string>
     <string name="add_hint">The EFI file is copied into persist/efisp/ under the chosen name; applied on save.</string>
@@ -94,14 +96,14 @@
     <string name="err_not_efi">File name must end with .efi</string>
     <string name="err_name_chars">File name may contain only English letters, dots and underscores</string>
 
-    <!-- Post-OTA retention -->
+
     <string name="ota_title">Post-OTA operation</string>
     <string name="ota_body">Run after an OTA has been installed and BEFORE rebooting. This patches the OTA-written ABL into a new boot.efi (the previous one becomes boot_backup.efi and is appended to the boot order), re-flashes the BDS, and copies the current old-BL ABL over the target slot so the next boot keeps the old bootloader. Refuses to run twice.</string>
     <string name="ota_run">Run post-OTA flash</string>
     <string name="ota_busy">Running post-OTA flash…</string>
     <string name="ota_btn">Post-OTA</string>
 
-    <!-- Device operation results -->
+
     <string name="err_container_not_aligned">Container size is not sector-aligned: %1$d</string>
     <string name="msg_container_formatted">Container formatted (%1$d MiB, FAT)</string>
     <string name="msg_already_mounted">Already mounted</string>
@@ -123,7 +125,7 @@
     <string name="msg_ota_skip_copy">Target ABL carries the efisp vulnerability; slot copy skipped, boot.efi/BDS updated</string>
     <string name="msg_ota_done">Done: target ABL patched and the old BL copied to %1$s</string>
 
-    <!-- Log lines -->
+
     <string name="log_asset_missing">warning: asset %1$s missing (run refresh_assets.sh)</string>
     <string name="log_root_ok">root ok</string>
     <string name="log_container_bytes">container = %1$d bytes</string>
@@ -135,7 +137,7 @@
     <string name="err_efisp_bounds">Cannot read the efisp partition bounds (sysfs)</string>
     <string name="err_copy_failed">Copy %1$s failed: %2$s</string>
 
-    <!-- Secure boot -->
+
     <string name="settings">Settings</string>
     <string name="sb_state_title">Secure boot (BOOT_CERTS)</string>
     <string name="sb_state_disabled">Disabled</string>
@@ -148,10 +150,10 @@
     <string name="sb_enable_run">Enable secure boot</string>
     <string name="sb_resign">Re-sign all EFI files</string>
     <string name="sb_disable_title">Disable secure boot</string>
-    <string name="sb_disable_body">Remove the BOOT_CERTS certificate and the keystore key? Signed EFI files stay as they are but are no longer verified.</string>
+    <string name="sb_disable_body">Remove the BOOT_CERTS certificate? The signing key and signed EFI files are kept.</string>
     <string name="sb_disable_run">Disable</string>
     <string name="sb_disable_done">Secure boot disabled</string>
-    <string name="log_sb_forced_off">no secure lock screen; secure boot force-disabled</string>
+    <string name="log_sb_forced_off">No secure lock screen; the existing certificate is kept. Signing may require restoring a secure lock screen.</string>
     <string name="sb_busy">Enabling secure boot…</string>
     <string name="sb_busy_sign">Signing (fingerprint)…</string>
     <string name="sb_prompt_title">Sign EFI image</string>
@@ -169,7 +171,7 @@
     <string name="log_sb_signed">Signed: %1$s</string>
     <string name="msg_cert_written">BOOT_CERTS certificate written</string>
 
-    <!-- Secure fastboot (AUTH_CERTS pairing) -->
+
     <string name="sf_title">Secure fastboot</string>
     <string name="sf_settings_hint">Pair computers that may unlock fastboot. A paired certificate is read by the BDS at boot.</string>
     <string name="sf_open">Manage paired computers</string>
@@ -199,7 +201,7 @@
     <string name="pair_err_store">could not store the certificate</string>
     <string name="btn_back">Back</string>
 
-    <!-- Log -->
+
     <string name="log_title">Log</string>
     <string name="unsupported_platform">Unsupported chip platform</string>
     <string name="payload_invalid">Component verification failed</string>

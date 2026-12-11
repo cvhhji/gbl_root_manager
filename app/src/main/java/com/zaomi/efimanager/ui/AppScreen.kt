@@ -318,6 +318,7 @@ private fun PairingScreen(state: UiState, vm: AppViewModel, modifier: Modifier) 
 private fun DeployScreen(state: UiState, vm: AppViewModel, modifier: Modifier) {
     val d = state.deploy ?: DeployUi()
     val idle = !state.busy && !d.done
+    val hawi = state.platform == "gbl_root_hawi"
     Column(
         modifier.verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -327,7 +328,7 @@ private fun DeployScreen(state: UiState, vm: AppViewModel, modifier: Modifier) {
         Text(state.message, style = MaterialTheme.typography.bodyMedium)
 
 
-        Text(stringResource(R.string.deploy_section_current),
+        Text(stringResource(if (hawi) R.string.deploy_section_android_esp else R.string.deploy_section_current),
             style = MaterialTheme.typography.titleSmall)
         Text(d.currentLabel ?: stringResource(R.string.deploy_status_none),
             color = if (d.currentLabel != null) MaterialTheme.colorScheme.primary
@@ -338,7 +339,7 @@ private fun DeployScreen(state: UiState, vm: AppViewModel, modifier: Modifier) {
                 onClick = { vm.pickDeployCurrentAbl() },
                 enabled = idle,
                 modifier = Modifier.weight(1f),
-            ) { Text(stringResource(R.string.deploy_pick_abl)) }
+            ) { Text(stringResource(if (hawi) R.string.deploy_pick_android_esp else R.string.deploy_pick_abl)) }
             OutlinedButton(
                 onClick = { vm.pickDeployPatchedEfi() },
                 enabled = idle,
@@ -350,7 +351,7 @@ private fun DeployScreen(state: UiState, vm: AppViewModel, modifier: Modifier) {
             enabled = idle && (d.efispClean || state.platform == "gbl_root_hawi"),
             modifier = Modifier.fillMaxWidth(),
         ) { Text(stringResource(R.string.deploy_from_partition)) }
-        if (!d.efispClean) {
+        if (!d.efispClean && !hawi) {
             Text(stringResource(R.string.deploy_partition_hint),
                 style = MaterialTheme.typography.bodySmall)
         }

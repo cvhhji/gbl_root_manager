@@ -1,7 +1,7 @@
 <resources>
     <string name="app_name">EFI Manager</string>
 
-    <!-- Boot / status -->
+
     <string name="checking">检查中…</string>
     <string name="need_root">需要 root 权限：请在 Magisk / KernelSU / APatch 中为 EFI 启动管理器授予 su 权限，然后重新打开本应用。</string>
     <string name="ready_initialized">就绪（已初始化）</string>
@@ -9,13 +9,13 @@
     <string name="busy_download">正在从 repo 下载漏洞 ABL…</string>
     <string name="busy_repo">repo 中未找到漏洞 ABL</string>
 
-    <!-- First run -->
+
     <string name="confirm_model_title">确认机型与文件</string>
-    <string name="confirm_model_body">请确认你的机型 CPU 是 8e5 / 8gen5 且自己能提供旧版本含漏洞 abl。注意：不是当前固件 abl，必须确保机型相符或社区验证可用，否则黑砖。</string>
+    <string name="confirm_model_body">请选择支持 efisp 且与本机匹配的旧版 ABL。刷入不兼容的 ABL 可能导致设备无法启动。</string>
     <string name="confirm_pick">我确认，选择文件</string>
 
-    <!-- 每次正常启动的 BDS 版本检查 -->
-    <!-- 每次正常启动的系统组件更新检查 -->
+
+
     <string name="sys_efi_bds">BDS 核心</string>
     <string name="sys_efi_wrapper">安全 fastboot EFI</string>
     <string name="sys_efi_entries">系统启动项</string>
@@ -29,14 +29,16 @@
     <string name="err_sys_efi_asset">App 资源缺少 %1$s</string>
     <string name="log_sys_update">系统组件待更新：%1$s</string>
 
-    <!-- 部署页 -->
+
     <string name="deploy_title">部署</string>
-    <string name="deploy_settings_hint">重新安装 boot.efi/BDS，必要时更新 ABL。已存在的 config 容器会保留。</string>
+    <string name="deploy_settings_hint">根据识别的平台安装或更新启动组件，保留已有配置。</string>
     <string name="deploy_settings_entry">重新部署</string>
-    <string name="deploy_section_current">当前系统的 ABL</string>
+    <string name="deploy_section_current">当前系统的加载器镜像</string>
+    <string name="deploy_section_android_esp">当前系统的 android_esp 镜像</string>
+    <string name="deploy_pick_android_esp">选择 android_esp.img</string>
     <string name="deploy_section_vuln">存在 efisp 漏洞的 ABL</string>
     <string name="deploy_pick_abl">选择 abl.elf/img</string>
-    <string name="deploy_pick_patched">选择已补丁的 ABL（.efi）</string>
+    <string name="deploy_pick_patched">选择已修补的 boot.efi</string>
     <string name="deploy_from_partition">从分区获取</string>
     <string name="deploy_from_partition_label">当前槽 ABL（分区）</string>
     <string name="deploy_cloud">云端下载</string>
@@ -54,20 +56,20 @@
     <string name="deploy_busy">正在部署…</string>
     <string name="deploy_reboot_hint">请重启设备使部署生效。</string>
     <string name="deploy_done">部署完成，请重启</string>
-    <string name="deploy_need_current">请先选择当前系统的 ABL</string>
+    <string name="deploy_need_current">请先选择当前系统的加载器镜像</string>
     <string name="deploy_need_vuln">请先提供含漏洞的 ABL</string>
-    <string name="deploy_err_not_abl">不是有效的 ABL 镜像</string>
+    <string name="deploy_err_not_abl">无法从该镜像提取并修补加载器</string>
     <string name="deploy_err_not_pe">不是有效的 EFI 镜像</string>
-    <string name="deploy_err_patch">ABL 补丁失败</string>
+    <string name="deploy_err_patch">加载器修补失败</string>
     <string name="deploy_err_no_vuln">所选 ABL 不含 efisp 漏洞</string>
-    <string name="deploy_err_no_abl">无法定位当前槽 ABL</string>
+    <string name="deploy_err_no_abl">无法定位当前槽的加载器分区</string>
     <string name="log_deploy_auto">容器未初始化，进入部署</string>
     <string name="log_container_kept">已保留现有 config 容器</string>
     <string name="msg_boot_cert_removed">BOOT_CERTS 证书已删除</string>
     <string name="logs_clear">清空</string>
     <string name="logs_empty">暂无日志</string>
 
-    <!-- Entry list -->
+
     <string name="btn_save">保存并 sync</string>
     <string name="hint_drag">拖动 ⠿ 排序，点按条目编辑</string>
     <string name="entry_system">系统项</string>
@@ -81,7 +83,7 @@
     <string name="msg_system_protected">系统项不可删除或重命名</string>
     <string name="msg_staged">已暂存（保存时生效）</string>
 
-    <!-- Add / edit dialog -->
+
     <string name="add_title">新建启动项</string>
     <string name="edit_title">编辑启动项</string>
     <string name="add_hint">EFI 文件将复制到 persist/efisp/ 并按指定文件名重命名；保存时生效。</string>
@@ -95,14 +97,14 @@
     <string name="err_not_efi">文件名必须以 .efi 结尾</string>
     <string name="err_name_chars">文件名只能包含英文字母、点和下划线</string>
 
-    <!-- Post-OTA retention -->
+
     <string name="ota_title">OTA 后操作</string>
     <string name="ota_body">请在 OTA 安装完成后、重启前执行。将重新补丁 OTA 写入的 ABL 生成新 boot.efi（旧文件保留为 boot_backup.efi 并追加到启动项末尾），重新刷入 BDS，并把当前槽旧 BL 的 ABL 复制到目标槽，使下次启动保留旧 bootloader。重复执行会被拒绝。</string>
     <string name="ota_run">执行 OTA 后刷写</string>
     <string name="ota_busy">正在执行 OTA 后刷写…</string>
     <string name="ota_btn">OTA 后操作</string>
 
-    <!-- Device operation results -->
+
     <string name="err_container_not_aligned">容器长度不是整扇区：%1$d</string>
     <string name="msg_container_formatted">容器已格式化（%1$d MiB，FAT）</string>
     <string name="msg_already_mounted">已挂载</string>
@@ -124,7 +126,7 @@
     <string name="msg_ota_skip_copy">目标槽 ABL 带 efisp 漏洞，已跳过槽位复制；boot.efi/BDS 已更新</string>
     <string name="msg_ota_done">完成：已补丁目标槽 ABL 并将旧 BL 复制到 %1$s</string>
 
-    <!-- Log lines -->
+
     <string name="log_asset_missing">警告：assets 缺少 %1$s（运行 refresh_assets.sh 补齐）</string>
     <string name="log_root_ok">root 可用</string>
     <string name="log_container_bytes">容器 = %1$d 字节</string>
@@ -136,7 +138,7 @@
     <string name="err_efisp_bounds">无法读取 efisp 分区边界（sysfs）</string>
     <string name="err_copy_failed">复制 %1$s 失败：%2$s</string>
 
-    <!-- Secure boot -->
+
     <string name="settings">设置</string>
     <string name="sb_state_title">安全启动（BOOT_CERTS）</string>
     <string name="sb_state_disabled">未启用</string>
@@ -149,10 +151,10 @@
     <string name="sb_enable_run">启用安全启动</string>
     <string name="sb_resign">重新签名全部 EFI</string>
     <string name="sb_disable_title">关闭安全启动</string>
-    <string name="sb_disable_body">删除 BOOT_CERTS 证书和 keystore 密钥？已签名的 EFI 文件保持原样，但不再验证。</string>
+    <string name="sb_disable_body">删除 BOOT_CERTS 证书？签名密钥与已签名的 EFI 文件会保留。</string>
     <string name="sb_disable_run">关闭</string>
     <string name="sb_disable_done">安全启动已关闭</string>
-    <string name="log_sb_forced_off">未设置锁屏密码，已强制关闭安全启动</string>
+    <string name="log_sb_forced_off">未设置锁屏密码，保留现有证书；继续签名可能需要恢复安全锁屏。</string>
     <string name="sb_busy">正在启用安全启动…</string>
     <string name="sb_busy_sign">正在签名（指纹）…</string>
     <string name="sb_prompt_title">签名 EFI 镜像</string>
@@ -170,7 +172,7 @@
     <string name="log_sb_signed">已签名：%1$s</string>
     <string name="msg_cert_written">BOOT_CERTS 证书已写入</string>
 
-    <!-- 安全 fastboot（AUTH_CERTS 配对） -->
+
     <string name="sf_title">安全 fastboot</string>
     <string name="sf_settings_hint">配对允许解锁 fastboot 的电脑。配对证书由 BDS 在开机时读取。</string>
     <string name="sf_open">管理已配对的电脑</string>
@@ -200,7 +202,7 @@
     <string name="pair_err_store">证书写入失败</string>
     <string name="btn_back">返回</string>
 
-    <!-- Log -->
+
     <string name="log_title">日志</string>
     <string name="unsupported_platform">不支持的芯片平台</string>
     <string name="payload_invalid">组件校验失败</string>
