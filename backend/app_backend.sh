@@ -296,6 +296,7 @@ patch_partitions() (
     app_output_dir "${5:-}" "${6:-}"
   fi
   trace "Partition patches: target=$target, first-stage=$first, vendor_boot=$vendor, preview=$preview"
+  cd "$WORK" || die 'Cannot enter image workspace'
   for name in init_boot vendor_boot; do
     case "$name:$first:$vendor" in init_boot:0:* | vendor_boot:*:0) continue ;; esac
     node=$BY/$name$target
