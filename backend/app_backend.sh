@@ -244,17 +244,19 @@ config_mount() {
   if config_mounted; then return 0; fi
   "$BINDIR/hawi_image" check-settings "$CONFIG" || die 'Configuration is invalid; original retained'
   mkdir -p "$MNT"
-  loop=$(losetup -f)
-  losetup "$loop" "$CONFIG"
-  if ! mount -t vfat -o rw,sync "$loop" "$MNT"; then losetup -d "$loop"; die 'Cannot mount configuration'; fi
-  if ! config_mounted; then umount "$MNT"; losetup -d "$loop"; die 'Configuration mount verification failed'; fi
+  mount -t vfat -o rw,sync,loop "$CONFIG" "$MNT" || die 'Cannot mount configuration'
+  if ! config_mounted; then umount "$MNT"; die 'Configuration mount verification failed'; fi
 }
 config_unmount() {
   if ! config_mounted; then return 0; fi
   source=$(awk -v point="$MNT" '$2 == point { print $1 }' /proc/mounts)
   sync
   umount "$MNT"
-  losetup -d "$source"
+  backing=/sys/class/block/${source##*/}/loop/backing_file
+  if [ -f "$backing" ]; then
+    [ "$(readlink -f "$(cat "$backing")")" = "$(readlink -f "$CONFIG")" ] || die 'Configuration loop belongs to another image'
+    losetup -d "$source"
+  fi
 }
 patch_loader() {
   input=$1 output=$2 owner=${3:-0}
