@@ -1,0 +1,106 @@
+package com.zaomi.efimanager.root
+
+import java.io.File
+import java.util.concurrent.TimeUnit
+
+
+class RootShell {
+    @Volatile private var operationToken: String? = null
+    @Volatile private var componentDir: String? = null
+    private var session: Process? = null
+    private var sessionError = StringBuilder()
+
+    fun setComponents(path: String?) { componentDir = path }
+
+    @Synchronized fun beginOperation(backend: String): Result {
+        if (session != null) return Result(1, "", "Another operation is running")
+        val token = java.util.UUID.randomUUID().toString()
+        var started: Process? = null
+        return try {
+            val process = ProcessBuilder("su", "-c",
+                "export EFI_MANAGER_TOKEN=" + q(token) + "; exec sh " + q(backend) + " session").start()
+            started = process
+            sessionError = StringBuilder()
+            Thread {
+                process.errorStream.bufferedReader().use { reader ->
+                    reader.forEachLine { synchronized(sessionError) { sessionError.append(it).append('\n') } }
+                }
+            }.apply { isDaemon = true; start() }
+            val ready = java.util.concurrent.CompletableFuture.supplyAsync {
+                process.inputStream.bufferedReader().readLine()
+            }.get(15, TimeUnit.SECONDS)
+            if (ready != "READY") {
+                process.outputStream.close()
+                process.waitFor(5, TimeUnit.SECONDS)
+                Result(1, "", sessionError.toString().ifBlank { "Cannot acquire operation lock" })
+            } else {
+                session = process
+                operationToken = token
+                Result(0, "", "")
+            }
+        } catch (e: Exception) {
+            runCatching { started?.outputStream?.close() }
+            Result(1, "", e.toString())
+        }
+    }
+
+    @Synchronized fun endOperation(commit: Boolean): Result {
+        val process = session ?: return Result(1, "", "No active operation")
+        var ended = false
+        return try {
+            process.outputStream.bufferedWriter().use { writer ->
+                writer.write(if (commit) "COMMIT\n" else "ROLLBACK\n")
+                writer.flush()
+            }
+            if (!process.waitFor(120, TimeUnit.SECONDS)) {
+                Result(124, "", "Operation cleanup is still running; retain backups")
+            } else {
+                ended = true
+                Result(process.exitValue(), "", sessionError.toString())
+            }
+        } finally {
+            if (ended) session = null
+            operationToken = null
+            componentDir = null
+        }
+    }
+
+    data class Result(val code: Int, val out: String, val err: String) {
+        val ok: Boolean get() = code == 0
+    }
+
+    fun available(): Boolean {
+        val r = run("id -u")
+        return r.ok && r.out.trim() == "0"
+    }
+
+    fun run(script: String, timeoutMs: Long = 120_000): Result {
+        return try {
+            val p = Runtime.getRuntime().exec(arrayOf("su", "-c",
+                (operationToken?.let { "export EFI_MANAGER_TOKEN=" + q(it) + "; " } ?: "") +
+                (componentDir?.let { "export EFI_MANAGER_COMPONENTS=" + q(it) + "; " } ?: "") + script))
+            val outBox = arrayOf("")
+            val errBox = arrayOf("")
+            val tOut = Thread { outBox[0] = p.inputStream.bufferedReader().readText() }.apply { isDaemon = true }
+            val tErr = Thread { errBox[0] = p.errorStream.bufferedReader().readText() }.apply { isDaemon = true }
+            tOut.start()
+            tErr.start()
+            val finished = p.waitFor(timeoutMs, TimeUnit.MILLISECONDS)
+            if (!finished) {
+                return Result(124, "", "timeout: $script")
+            }
+            tOut.join(2000)
+            tErr.join(2000)
+            Result(p.exitValue(), outBox[0], errBox[0])
+        } catch (e: Exception) {
+            Result(-1, "", e.toString())
+        }
+    }
+
+    private fun q(s: String) = "'" + s.replace("'", "'\\''") + "'"
+
+
+    fun copyAsRoot(src: File, dst: String): Result =
+        run("mkdir -p ${q(dst.substringBeforeLast('/'))} && " +
+            "cp ${q(src.absolutePath)} ${q(dst)} && chmod 0755 ${q(dst)}")
+}

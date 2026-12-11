@@ -1,0 +1,14 @@
+{
+  "include": [
+    {
+      "platform": "canoe",
+      "repository": "cvhhji/gbl_root_canoe",
+      "revision": "ce114d973685fcf7496f378bea76b15aeba4aade"
+    },
+    {
+      "platform": "hawi",
+      "repository": "cvhhji/gbl_root_hawi",
+      "revision": "9f72aed24cda2591b59fa43b04e7ffc1e80db69a"
+    }
+  ]
+}
