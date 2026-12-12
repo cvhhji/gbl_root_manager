@@ -134,7 +134,7 @@
     <string name="patch_title">Patch selected partitions</string>
     <string name="patch_confirm">Patch the selected components in the current slot?</string>
     <string name="patch_first_stage">first-stage (init_boot)</string>
-    <string name="patch_vendor_boot">vendor_boot</string>
+    <string name="patch_vendor_boot">oplus_secure_guard_new (vendor_boot)</string>
     <string name="patch_done">Patched and verified</string>
     <string name="tab_manage">Manage</string>
     <string name="tab_entries">Entries</string>
@@ -156,7 +156,7 @@
     <string name="more_sources">More loader sources</string>
     <string name="keep_loader_hint">Keep or import a previously patched loader</string>
     <string name="first_stage_hint">Patches verification during Android first-stage mounting so modified AVB-verified partitions can be mounted. Supports stock and root-patched init_boot.</string>
-    <string name="vendor_hint">OnePlus devices only: removes oplus_secure_guard_new from the recovery module list and adds it to the boot blacklist to prevent it from loading.</string>
+    <string name="vendor_hint">OnePlus devices only: block oplus_secure_guard_new.</string>
     <string name="full_install_run">Install or update all components</string>
     <string name="maintenance_title">Manage</string>
     <string name="components_title">Update menu and tools</string>
@@ -194,12 +194,12 @@
     <string name="session_platform">Session platform: %1$s; current slot: %2$s</string>
     <string name="full_install_confirm">Target: current slot %1$s. Boot components: %2$s. Selected patches: %3$s. Verify changes and preserve existing menu configuration. Original images are saved only when backups are enabled.</string>
     <string name="none_selected">None</string>
-    <string name="stage_first">Patch first-stage</string>
+    <string name="stage_first">Patch first-stage (init_boot)</string>
     <string name="operation_starting">Starting operation…</string>
     <string name="stage_ota_prepare">Prepare the updated Android loader</string>
     <string name="stage_ota_canoe">Process the other slot ABL, selected partitions and boot files</string>
     <string name="stage_ota_hawi">Process the other slot UefiSecApp, selected partitions and boot files</string>
-    <string name="stage_vendor">Patch vendor_boot</string>
+    <string name="stage_vendor">Block oplus_secure_guard_new (vendor_boot)</string>
     <string name="stage_qmcs">Write BDS to the qmcs directory and update tools</string>
     <string name="stage_bds">Flash BDS to the efisp partition and update tools</string>
     <string name="stage_loader">Install boot.efi</string>
@@ -248,8 +248,8 @@
     <string name="entry_install_hawi">Automatically read and patch current-slot UefiSecApp so it loads the BDS menu from qmcs.</string>
     <string name="install_patch_options">Additional patches (shared with OTA handling)</string>
     <string name="ota_patch_options">Additional patches for OTA handling</string>
-    <string name="image_patch_hint">Process only the init_boot or vendor_boot selected below. Write patched images back or generate files only. These selections are independent of full installation and OTA handling.</string>
-    <string name="vendor_unsupported">OnePlus devices only. This device was not identified as OnePlus, so vendor_boot patching is disabled.</string>
+    <string name="image_patch_hint">first-stage modifies init_boot; oplus_secure_guard_new modifies vendor_boot. Import the corresponding stock or root-patched image for each feature, or read the selected slot. Write back to the partition or save images only.</string>
+    <string name="vendor_unsupported">OnePlus devices only: block oplus_secure_guard_new. This feature is disabled because the device was not identified as OnePlus.</string>
     <string name="image_export_failed">Image generation or export failed. See the full log.</string>
     <string name="backup_images">Back up images before patching</string>
     <string name="backup_images_hint">Off by default. Save images before changes to Download/GBLManager. Copies preserve their current contents, including existing root patches.</string>
@@ -261,4 +261,7 @@
     <string name="appearance_mode_group">Display mode</string>
     <string name="accent_group">Accent color</string>
     <string name="selected_source">Selected source</string>
+    <string name="invalid_patch_image">Select a valid %1$s image. The file type or size is incorrect.</string>
+    <string name="image_imported">Imported: %1$s</string>
+    <string name="image_too_large">The image exceeds the allowed size.</string>
 </resources>

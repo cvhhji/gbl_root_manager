@@ -190,13 +190,13 @@ class Device(private val shell: RootShell, private val nativeDir: File,
     suspend fun formatContainer(bytes: Long): Step = withContext(Dispatchers.IO) {
         if (bytes != 8388608L || !persistMounted()) return@withContext Step(false, s(R.string.err_container_not_aligned, bytes))
         val r = shell.run("sh ${q("$runtimeDir/app_backend.sh")} config-init")
-        Step(r.ok, if (r.ok) s(R.string.msg_container_formatted, bytes / 1024 / 1024) else r.err, r.out)
+        Step(r.ok, if (r.ok) s(R.string.msg_container_formatted, bytes / 1024 / 1024) else r.err, r.out + r.err)
     }
 
 
     suspend fun mountContainer(bytes: Long): Step = withContext(Dispatchers.IO) {
         val r = shell.run("sh ${q("$runtimeDir/app_backend.sh")} config-mount $bytes")
-        Step(r.ok, if (r.ok) s(R.string.msg_mounted_at, MNT) else r.err, r.out)
+        Step(r.ok, if (r.ok) s(R.string.msg_mounted_at, MNT) else r.err, r.out + r.err)
     }
 
     suspend fun unmountContainer(): Unit = withContext(Dispatchers.IO) {
@@ -408,12 +408,13 @@ class Device(private val shell: RootShell, private val nativeDir: File,
         Step(r.ok, if (r.ok) s(R.string.entry_done) else r.err, r.out + r.err)
     }
 
-    suspend fun patchPartitions(firstStage: Boolean, vendorBoot: Boolean, target: String, preview: Boolean = false): Step = withContext(Dispatchers.IO) {
+    suspend fun patchPartitions(firstStage: Boolean, vendorBoot: Boolean, target: String, preview: Boolean = false,
+                                initInput: File? = null, vendorInput: File? = null): Step = withContext(Dispatchers.IO) {
         val output = if (preview) File(context.filesDir, "patched-images-${java.util.UUID.randomUUID()}").apply {
             check(mkdir()) { s(R.string.image_export_failed) }
         } else null
         try {
-            val extra = output?.let { " ${q(it.absolutePath)} $appUid" }.orEmpty()
+            val extra = " ${q(output?.absolutePath.orEmpty())} $appUid ${q(initInput?.absolutePath.orEmpty())} ${q(vendorInput?.absolutePath.orEmpty())}"
             val r = shell.run("sh ${q("$runtimeDir/app_backend.sh")} patch-partitions ${if (firstStage) 1 else 0} ${if (vendorBoot) 1 else 0} ${q(target)} ${if (preview) 1 else 0}$extra")
             if (!r.ok) return@withContext Step(false, if ((r.out + r.err).contains("vendor_boot patch is only available on OnePlus devices")) s(R.string.vendor_unsupported) else r.err, r.out + r.err)
             if (output == null) return@withContext Step(true, s(R.string.patch_done), r.out + r.err)

@@ -229,7 +229,13 @@ config_mounted() {
 }
 config_init() {
   if [ -e "$CONFIG" ]; then
-    "$BINDIR/hawi_image" check-settings "$CONFIG" || die 'Existing configuration is invalid; original retained'
+    if ! "$BINDIR/hawi_image" check-settings "$CONFIG"; then
+      config_unmount
+      "$BINDIR/hawi_image" repair-settings "$CONFIG" "$WORK/settings-upgraded.fat" || die 'Existing configuration cannot be repaired; original retained'
+      "$BINDIR/hawi_image" check-settings "$WORK/settings-upgraded.fat" || die 'Repaired configuration is invalid; original retained'
+      put "$WORK/settings-upgraded.fat" "$CONFIG"
+      trace 'Missing settings records restored; existing menu files preserved'
+    fi
     return 0
   fi
   "$BINDIR/hawi_image" settings "$WORK/settings.fat"
@@ -254,6 +260,27 @@ config_unmount() {
     losetup -d "$source"
   fi
 }
+preserve_language() (
+  [ "$PLATFORM" = canoe ] || return 0
+  config_mounted || die 'Configuration is not mounted'
+  saved=$(dd if="$MNT/SETTINGS.BIN" bs=1024 count=1 2>/dev/null | tr -d '\000\r\n')
+  [ -z "$saved" ] || return 0
+  size=$(blockdev --getsize64 "$BY/efisp")
+  [ "$size" -ge 1048576 ] && [ "$((size % 512))" = 0 ] || die 'Invalid efisp size'
+  saved=$(dd if="$BY/efisp" bs=512 skip=$((size / 512 - 6)) count=2 2>/dev/null | tr -d '\000\r\n')
+  case "$saved" in
+    'SFBL2|zh|'*) [ "${#saved}" = 45 ] || return 0; record='SFBL3|zh' ;;
+    'SFBL2|en|'*) [ "${#saved}" = 45 ] || return 0; record='SFBL3|en' ;;
+    'SFBL3|zh' | 'SFBL3|en') record=$saved ;;
+    *) return 0 ;;
+  esac
+  cat "$MNT/SETTINGS.BIN" >"$WORK/language-records.bin"
+  dd if=/dev/zero of="$WORK/language-slot.bin" bs=1024 count=1 2>/dev/null
+  printf '%s' "$record" | dd of="$WORK/language-slot.bin" conv=notrunc 2>/dev/null
+  dd if="$WORK/language-slot.bin" of="$WORK/language-records.bin" bs=1024 count=1 conv=notrunc 2>/dev/null
+  put "$WORK/language-records.bin" "$MNT/SETTINGS.BIN"
+  trace 'Legacy menu language moved to settings.fat'
+)
 patch_loader() {
   input=$1 output=$2 owner=${3:-0}
   case "$owner" in '' | *[!0-9]*) die 'Invalid owner' ;; esac
@@ -283,27 +310,59 @@ inspect() {
     if [ "$(dd if="$BY/efisp" bs=2 count=1 2>/dev/null)" = MZ ]; then printf 'menu=1\n'; else printf 'menu=0\n'; fi
   fi
 }
+app_patch_input() (
+  input=$1 owner=$2 name=$3
+  case "$owner" in '' | *[!0-9]*) die 'Invalid input owner' ;; esac
+  [ "$owner" -ge 10000 ] || die 'Invalid input owner'
+  files_root=$(readlink -f "/data/user/$((owner / 100000))/com.gbl.canoe.hawi/files")
+  [ -f "$input" ] && [ ! -L "$input" ] && [ ! -L "$files_root/bin" ] || die 'Invalid imported image'
+  case "$name:${input##*/}" in init_boot:image-init-*.img | vendor_boot:image-vendor-*.img) ;; *) die 'Invalid imported image name' ;; esac
+  [ "$(readlink -f "$input")" = "$files_root/bin/${input##*/}" ] || die 'Invalid imported image path'
+  [ "$(stat -c %u "$input")" = "$owner" ] || die 'Invalid imported image owner'
+  case "$name" in init_boot) magic='ANDROID!' limit=67108864 ;; vendor_boot) magic=VNDRBOOT limit=268435456 ;; *) die 'Invalid imported image type' ;; esac
+  size=$(stat -c %s "$input")
+  [ "$size" -ge 4096 ] && [ "$size" -le "$limit" ] || die 'Invalid imported image size'
+  [ "$(dd if="$input" bs=8 count=1 2>/dev/null)" = "$magic" ] || die 'Invalid imported image header'
+)
 patch_partitions() (
   first=$1 vendor=$2 target=${3:-$(slot)} preview=${4:-0}
+  init_input=${7:-} vendor_input=${8:-}
   case "$first:$vendor:$preview" in 1:0:0 | 0:1:0 | 1:1:0 | 1:0:1 | 0:1:1 | 1:1:1) ;; *) die 'Invalid patch options' ;; esac
   case "$target" in _a | _b) ;; *) die 'Invalid target slot' ;; esac
   if [ "$vendor" = 1 ]; then vendor_boot_supported || die 'vendor_boot patch is only available on OnePlus devices'; fi
   if [ "$preview" = 1 ]; then
     app_output_dir "${5:-}" "${6:-}"
   fi
+  if [ "$first" = 1 ] && [ -n "$init_input" ]; then app_patch_input "$init_input" "${6:-}" init_boot || die 'Imported init_boot validation failed'; fi
+  if [ "$vendor" = 1 ] && [ -n "$vendor_input" ]; then app_patch_input "$vendor_input" "${6:-}" vendor_boot || die 'Imported vendor_boot validation failed'; fi
   trace "Partition patches: target=$target, first-stage=$first, vendor_boot=$vendor, preview=$preview"
   cd "$WORK" || die 'Cannot enter image workspace'
   for name in init_boot vendor_boot; do
     case "$name:$first:$vendor" in init_boot:0:* | vendor_boot:*:0) continue ;; esac
     node=$BY/$name$target
-    [ -b "$node" ] || die "Missing $name$target partition"
-    dd if="$node" of="$WORK/$name.img" bs=4M
-    before=$(hash_file "$node")
-    [ "$before" = "$(hash_file "$WORK/$name.img")" ] || die 'Partition changed during preparation'
-    save_original "$name$target.img" "$WORK/$name.img"
-    case "$name" in init_boot) action=patch_first_stage ;; vendor_boot) action=patch_vendor ;; esac
-    "$BINDIR/patch_tools" "$action" "$WORK/$name.img" "$WORK/$name-patched.img"
-    [ "$before" = "$(hash_file "$node")" ] || die 'Partition changed during patching'
+    case "$name" in
+      init_boot) action=patch_first_stage input=$init_input feature='first-stage (init_boot)' ;;
+      vendor_boot) action=patch_vendor input=$vendor_input feature='oplus_secure_guard_new (vendor_boot)' ;;
+    esac
+    before=
+    if [ "$preview" != 1 ] || [ -z "$input" ]; then
+      [ -b "$node" ] || die "Missing $name$target partition"
+      dd if="$node" of="$WORK/$name-original.img" bs=4M
+      before=$(hash_file "$node")
+      [ "$before" = "$(hash_file "$WORK/$name-original.img")" ] || die 'Partition changed during preparation'
+      save_original "$name$target.img" "$WORK/$name-original.img"
+    fi
+    if [ -n "$input" ]; then
+      source_hash=$(hash_file "$input")
+      cp "$input" "$WORK/$name.img"
+      [ "$source_hash" = "$(hash_file "$WORK/$name.img")" ] && [ "$source_hash" = "$(hash_file "$input")" ] || die 'Imported image changed during preparation'
+      trace "Patch source: $feature, imported=$input, sha256=$source_hash"
+    else
+      cp "$WORK/$name-original.img" "$WORK/$name.img"
+      trace "Patch source: $feature, partition=$node, sha256=$before"
+    fi
+    "$BINDIR/patch_tools" "$action" "$WORK/$name.img" "$WORK/$name-patched.img" || die "Cannot patch $feature"
+    if [ -n "$before" ]; then [ "$before" = "$(hash_file "$node")" ] || die 'Partition changed during patching'; fi
     if [ "$preview" = 1 ]; then
       output=$output_dir/$name$target.img
       (set -C; cat "$WORK/$name-patched.img" >"$output") || die 'Cannot create image output without overwriting'
@@ -345,6 +404,9 @@ remove_obsolete() {
   fi
 }
 update_components() {
+  config_init
+  config_mount
+  preserve_language
   if [ "$PLATFORM" = hawi ]; then
     menu_mount
     put "$ROOT/BDS.efi" /mnt/vendor/qmcs/EFI/Boot/bds.efi

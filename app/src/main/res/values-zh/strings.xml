@@ -134,7 +134,7 @@
     <string name="patch_title">修补所选分区</string>
     <string name="patch_confirm">修补当前槽位中选中的组件？</string>
     <string name="patch_first_stage">first-stage（init_boot）</string>
-    <string name="patch_vendor_boot">vendor_boot</string>
+    <string name="patch_vendor_boot">oplus_secure_guard_new（vendor_boot）</string>
     <string name="patch_done">修补与读回校验完成</string>
     <string name="tab_manage">管理</string>
     <string name="tab_entries">启动项</string>
@@ -156,7 +156,7 @@
     <string name="more_sources">更多加载器来源</string>
     <string name="keep_loader_hint">用于保留或导入已完成修补的加载器</string>
     <string name="first_stage_hint">修补 Android 首次挂载阶段的校验,使修改过被avb校验的分区也可被挂载。兼容官方和root修补后的 init_boot。</string>
-    <string name="vendor_hint">仅限一加设备：从恢复模块列表移除 oplus_secure_guard_new，并加入启动黑名单，阻止该模块加载。</string>
+    <string name="vendor_hint">仅限一加设备:屏蔽 oplus_secure_guard_new。</string>
     <string name="full_install_run">安装或更新整套组件</string>
     <string name="maintenance_title">管理</string>
     <string name="components_title">更新菜单与工具</string>
@@ -194,12 +194,12 @@
     <string name="session_platform">本次管理平台：%1$s，当前槽：%2$s</string>
     <string name="full_install_confirm">目标为当前槽 %1$s。启动组件：%2$s。附加修补：%3$s。改动后读回校验，保留已有菜单配置。仅在备份开关开启时保存修补前镜像。</string>
     <string name="none_selected">未选择</string>
-    <string name="stage_first">修补 first-stage</string>
+    <string name="stage_first">修补 first-stage（init_boot）</string>
     <string name="operation_starting">正在开始本次操作…</string>
     <string name="stage_ota_prepare">准备更新后的 Android 加载器</string>
     <string name="stage_ota_canoe">处理另一槽 ABL、所选分区与启动文件</string>
     <string name="stage_ota_hawi">处理另一槽 UefiSecApp、所选分区与启动文件</string>
-    <string name="stage_vendor">修补 vendor_boot</string>
+    <string name="stage_vendor">屏蔽 oplus_secure_guard_new（vendor_boot）</string>
     <string name="stage_qmcs">BDS 写入 qmcs 目录并更新工具</string>
     <string name="stage_bds">BDS 刷入 efisp 分区并更新工具</string>
     <string name="stage_loader">部署 boot.efi</string>
@@ -248,8 +248,8 @@
     <string name="entry_install_hawi">自动读取并修补当前槽位自身的 UefiSecApp，使其加载 qmcs 中的 BDS 菜单。</string>
     <string name="install_patch_options">附加修补（与 OTA 后处理共用选择）</string>
     <string name="ota_patch_options">OTA 后处理的附加修补</string>
-    <string name="image_patch_hint">仅处理下方选中的 init_boot 或 vendor_boot，可直接修补并写回，也可只生成镜像。此处的选择独立于完整安装和 OTA 后处理。</string>
-    <string name="vendor_unsupported">仅限一加设备。当前设备未识别为一加，已禁用 vendor_boot 修补。</string>
+    <string name="image_patch_hint">first-stage 修改 init_boot；oplus_secure_guard_new 修改 vendor_boot。每项可单独导入官方或 root 修补后的对应镜像，也可读取所选槽位分区。可写回分区或只保存镜像。</string>
+    <string name="vendor_unsupported">仅限一加设备:屏蔽 oplus_secure_guard_new。当前设备未识别为一加，已禁用此功能。</string>
     <string name="image_export_failed">镜像生成或保存失败，请查看完整日志。</string>
     <string name="backup_images">备份修补前镜像</string>
     <string name="backup_images_hint">默认关闭。开启后将本次修改前的镜像保存到 Download/GBLManager；按读取时原样保存，保留已有 root 修补。</string>
@@ -261,4 +261,7 @@
     <string name="appearance_mode_group">显示模式</string>
     <string name="accent_group">强调色</string>
     <string name="selected_source">已选来源</string>
+    <string name="invalid_patch_image">请选择有效的 %1$s 镜像，文件类型或大小不正确。</string>
+    <string name="image_imported">已导入：%1$s</string>
+    <string name="image_too_large">镜像超过允许的大小。</string>
 </resources>

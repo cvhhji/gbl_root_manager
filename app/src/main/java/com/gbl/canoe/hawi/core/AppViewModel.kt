@@ -54,6 +54,8 @@ data class UiState(
     val vendorBoot: Boolean = false,
     val imageFirstStage: Boolean = true,
     val imageVendorBoot: Boolean = false,
+    val imageInitLabel: String? = null,
+    val imageVendorLabel: String? = null,
     val backupImages: Boolean = false,
     val phase: Phase = Phase.LOADING,
     val message: String = "",
@@ -68,7 +70,7 @@ data class UiState(
 )
 
 data class FileRequest(val kind: Kind, val mime: String) {
-    enum class Kind { ABL_CURRENT, ABL_VULN, PATCHED_EFI, EFI }
+    enum class Kind { ABL_CURRENT, ABL_VULN, PATCHED_EFI, EFI, INIT_BOOT_IMAGE, VENDOR_BOOT_IMAGE }
 }
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
@@ -147,6 +149,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private var sysUpdatePending = false
     private var startupJob: Job? = null
+    private var imageInitFile: File? = null
+    private var imageVendorFile: File? = null
 
     private fun s(id: Int) = getApplication<Application>().getString(id)
     private fun s(id: Int, vararg args: Any) =
@@ -189,6 +193,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val app = getApplication<Application>()
         shell = RootShell()
         nativeDir = File(app.filesDir, "bin").apply { mkdirs() }
+        nativeDir.listFiles()?.filter {
+            (it.name.startsWith("image-init-") || it.name.startsWith("image-vendor-")) && it.name.endsWith(".img")
+        }?.forEach { it.delete() }
         startupJob = viewModelScope.launch { boot(app) }
     }
 
@@ -379,7 +386,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun runSystemUpdateBody() {
         if (!step(if (device.platform == Platform.HAWI) R.string.stage_qmcs else R.string.stage_bds) {
                 device.flashBds(File(nativeDir, SystemEfi.BDS.asset)) }) return
-        if (!step(R.string.stage_config) { syncSystemEntries() }) return
+        if (!step(R.string.stage_config) {
+                val initialized = device.initializeContainer(containerBytes)
+                logStep(initialized)
+                if (initialized.ok) syncSystemEntries() else initialized
+            }) return
         sysUpdatePending = false
         val lines = device.readEntries().orEmpty()
         update { copy(entries = BootEntry.fromLines(lines), message = s(R.string.sys_update_done)) }
@@ -530,25 +541,66 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun onFilePicked(kind: FileRequest.Kind, uri: Uri?) = viewModelScope.launch {
         update { copy(requestFile = null) }
-        if (uri == null) return@launch
+        if (uri == null || _ui.value.busy) return@launch
+        update { copy(busy = true) }
         val name = when (kind) {
             FileRequest.Kind.ABL_CURRENT -> "deploy_current.img"
             FileRequest.Kind.ABL_VULN -> "deploy_vuln.abl"
             FileRequest.Kind.PATCHED_EFI -> "deploy_boot.efi"
             FileRequest.Kind.EFI -> "staged.efi"
+            FileRequest.Kind.INIT_BOOT_IMAGE -> "image-init-${java.util.UUID.randomUUID()}.img"
+            FileRequest.Kind.VENDOR_BOOT_IMAGE -> "image-vendor-${java.util.UUID.randomUUID()}.img"
         }
         val label = withContext(Dispatchers.IO) { displayName(uri) } ?: name
         val f = try {
-            copyUri(uri, name)
+            val limit = when (kind) {
+                FileRequest.Kind.INIT_BOOT_IMAGE -> 64L * 1024 * 1024
+                FileRequest.Kind.VENDOR_BOOT_IMAGE -> 256L * 1024 * 1024
+                else -> Long.MAX_VALUE
+            }
+            copyUri(uri, name, limit)
         } catch (e: Exception) {
-            log(s(R.string.err_copy_failed, name, e.message ?: ""))
+            val detail = s(R.string.err_copy_failed, label, e.message ?: "")
+            log(detail)
+            update { copy(busy = false, error = true, message = detail) }
             return@launch
         }
-        when (kind) {
-            FileRequest.Kind.ABL_CURRENT -> acceptCurrentAbl(f, label)
-            FileRequest.Kind.ABL_VULN -> checkVulnAbl(f, label)
-            FileRequest.Kind.PATCHED_EFI -> acceptPatchedEfi(f, label)
-            FileRequest.Kind.EFI -> { _staged.value = f }
+        try {
+            when (kind) {
+                FileRequest.Kind.ABL_CURRENT -> acceptCurrentAbl(f, label)
+                FileRequest.Kind.ABL_VULN -> checkVulnAbl(f, label)
+                FileRequest.Kind.PATCHED_EFI -> acceptPatchedEfi(f, label)
+                FileRequest.Kind.EFI -> { _staged.value = f }
+                FileRequest.Kind.INIT_BOOT_IMAGE, FileRequest.Kind.VENDOR_BOOT_IMAGE -> {
+                    val initImage = kind == FileRequest.Kind.INIT_BOOT_IMAGE
+                    val valid = withContext(Dispatchers.IO) {
+                        val magic = ByteArray(8)
+                        f.inputStream().use { it.read(magic) } == magic.size &&
+                            magic.contentEquals((if (initImage) "ANDROID!" else "VNDRBOOT").toByteArray(Charsets.US_ASCII)) &&
+                            f.length() >= 4096L && f.length() <= (if (initImage) 64L else 256L) * 1024 * 1024
+                    }
+                    if (!valid) {
+                        f.delete()
+                        update { copy(error = true, message = s(R.string.invalid_patch_image, if (initImage) "init_boot" else "vendor_boot")) }
+                        return@launch
+                    }
+                    if (initImage) {
+                        imageInitFile?.delete()
+                        imageInitFile = f
+                        update { copy(imageFirstStage = true, imageInitLabel = label, error = false, message = s(R.string.image_imported, label)) }
+                    } else {
+                        imageVendorFile?.delete()
+                        imageVendorFile = f
+                        update { copy(imageVendorBoot = true, imageVendorLabel = label, error = false, message = s(R.string.image_imported, label)) }
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            val detail = s(R.string.err_copy_failed, label, e.message.orEmpty())
+            log(detail)
+            update { copy(error = true, message = detail) }
+        } finally {
+            update { copy(busy = false) }
         }
     }
 
@@ -559,19 +611,36 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         null
     }
 
-    private suspend fun copyUri(uri: Uri, name: String): File =
+    private suspend fun copyUri(uri: Uri, name: String, limit: Long = Long.MAX_VALUE): File =
         withContext(Dispatchers.IO) {
             val out = File(nativeDir, name)
-            getApplication<Application>().contentResolver.openInputStream(uri)!!
-                .use { i -> out.outputStream().use { o -> i.copyTo(o) } }
-            out
+            try {
+                getApplication<Application>().contentResolver.openInputStream(uri).use { input ->
+                    checkNotNull(input) { s(R.string.image_export_failed) }
+                    out.outputStream().use { output ->
+                        val buffer = ByteArray(64 * 1024)
+                        var copied = 0L
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            copied += count
+                            check(copied <= limit) { s(R.string.image_too_large) }
+                            output.write(buffer, 0, count)
+                        }
+                    }
+                }
+                out
+            } catch (e: Exception) {
+                out.delete()
+                throw e
+            }
         }
 
     fun requestDeploy() {
         val state = _ui.value
         if (state.busy || !state.rootGranted) return
         val paths = s(if (device.platform == Platform.HAWI) R.string.install_path_hawi else R.string.install_path_canoe)
-        val patches = listOfNotNull(if (state.firstStage) "first-stage" else null, if (state.vendorBoot) "vendor_boot" else null).joinToString("、")
+        val patches = listOfNotNull(if (state.firstStage) s(R.string.patch_first_stage) else null, if (state.vendorBoot) s(R.string.patch_vendor_boot) else null).joinToString("、")
         update { copy(prompt = Prompt(s(R.string.full_install_title),
             s(R.string.full_install_confirm, Slot.label(state.info["slot"]), paths, patches.ifEmpty { s(R.string.none_selected) }),
             s(R.string.deploy_install), s(R.string.btn_cancel), onConfirm = { runDeploy() })) }
@@ -776,7 +845,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val state = _ui.value
         if (state.busy || !state.rootGranted || !::device.isInitialized) return
         val target = Slot.fromSuffix(state.info["slot"])?.other ?: return
-        val patches = listOfNotNull(if (state.firstStage) "first-stage" else null, if (state.vendorBoot) "vendor_boot" else null).joinToString("、")
+        val patches = listOfNotNull(if (state.firstStage) s(R.string.patch_first_stage) else null, if (state.vendorBoot) s(R.string.patch_vendor_boot) else null).joinToString("、")
         update { copy(prompt = Prompt(
             title = s(R.string.ota_title),
             body = s(if (device.platform == Platform.HAWI) R.string.ota_body_hawi else R.string.ota_body_canoe, target.label, patches.ifEmpty { s(R.string.none_selected) }),
@@ -841,6 +910,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun setVendorBoot(enabled: Boolean) = update { copy(vendorBoot = enabled && info["vendor_boot_supported"] == "1") }
     fun setImageFirstStage(enabled: Boolean) = update { copy(imageFirstStage = enabled) }
     fun setImageVendorBoot(enabled: Boolean) = update { copy(imageVendorBoot = enabled && info["vendor_boot_supported"] == "1") }
+    fun pickPatchImage(initImage: Boolean) {
+        val state = _ui.value
+        if (state.busy || state.phase != Phase.READY || (!initImage && state.info["vendor_boot_supported"] != "1")) return
+        update { copy(requestFile = FileRequest(if (initImage) FileRequest.Kind.INIT_BOOT_IMAGE else FileRequest.Kind.VENDOR_BOOT_IMAGE, "*/*")) }
+    }
+    fun usePatchPartition(initImage: Boolean) {
+        if (_ui.value.busy) return
+        if (initImage) {
+            imageInitFile?.delete()
+            imageInitFile = null
+            update { copy(imageInitLabel = null) }
+        } else {
+            imageVendorFile?.delete()
+            imageVendorFile = null
+            update { copy(imageVendorLabel = null) }
+        }
+    }
     fun setBackupImages(enabled: Boolean) {
         if (_ui.value.busy) return
         preferences.edit().putBoolean("backup_images", enabled).apply()
@@ -881,19 +967,30 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun requestPatchPartitions() {
         val current = _ui.value
         if (current.busy || current.phase != Phase.READY || (!current.imageFirstStage && !current.imageVendorBoot)) return
-        val patches = listOfNotNull(if (current.imageFirstStage) "first-stage (init_boot)" else null, if (current.imageVendorBoot) "vendor_boot" else null).joinToString(", ")
+        val initInput = imageInitFile?.takeIf { current.imageFirstStage }
+        val vendorInput = imageVendorFile?.takeIf { current.imageVendorBoot }
+        val patches = listOfNotNull(
+            if (current.imageFirstStage) s(R.string.patch_first_stage) + ": " + (current.imageInitLabel ?: s(R.string.read_partition)) else null,
+            if (current.imageVendorBoot) s(R.string.patch_vendor_boot) + ": " + (current.imageVendorLabel ?: s(R.string.read_partition)) else null).joinToString("\n")
         update { copy(prompt = Prompt(title = s(R.string.partition_tools), body = s(if (current.preview) R.string.preview_confirm else R.string.patch_target_confirm, Slot.label(targetSlot(current)), patches),
             confirm = s(R.string.btn_ok), dismiss = s(R.string.btn_cancel), onConfirm = {
                 operate {
-                    val label = listOfNotNull(if (current.imageFirstStage) s(R.string.stage_first) else null,
-                        if (current.imageVendorBoot) s(R.string.stage_vendor) else null).joinToString(" / ")
-                    val result = stage(label, { it.ok }) {
-                        device.patchPartitions(current.imageFirstStage, current.imageVendorBoot, targetSlot(current), current.preview).also {
+                    val requests = listOfNotNull(
+                        if (current.imageFirstStage) Triple(true, R.string.stage_first, initInput) else null,
+                        if (current.imageVendorBoot) Triple(false, R.string.stage_vendor, vendorInput) else null)
+                    val messages = mutableListOf<String>()
+                    for ((initImage, title, input) in requests) {
+                        val result = stage(s(title), { it.ok }) {
+                            device.patchPartitions(initImage, !initImage, targetSlot(current), current.preview,
+                                if (initImage) input else null, if (initImage) null else input).also {
                             logStep(it)
                             log(it.message)
+                            }
                         }
+                        if (!result.ok) { fail(result.message); return@operate }
+                        messages += result.message
                     }
-                    if (!result.ok) fail(result.message) else update { copy(message = result.message) }
+                    update { copy(message = messages.distinct().joinToString("\n")) }
                 }
             })) }
     }

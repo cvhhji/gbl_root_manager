@@ -285,14 +285,31 @@ private fun ImagePatchPanel(state: UiState, vm: AppViewModel) {
                 FilterChip(state.patchOther, { vm.setPatchOther(true) }, label = { Text(stringResource(R.string.other_slot, Slot.fromSuffix(state.info["slot"])?.other?.label ?: "—")) }, colors = optionChipColors(), enabled = !state.busy)
             }
         }
-        OptionGroup(stringResource(R.string.image_options_group), Icons.Rounded.BuildCircle) {
-            PatchOptions(state, state.imageFirstStage, state.imageVendorBoot, vm::setImageFirstStage, vm::setImageVendorBoot)
+        OptionGroup(stringResource(R.string.patch_first_stage), Icons.Rounded.BuildCircle) {
+            ToggleRow(stringResource(R.string.patch_first_stage), stringResource(R.string.first_stage_hint), state.imageFirstStage, !state.busy, vm::setImageFirstStage)
+            PatchImageSource(state.imageInitLabel, !state.busy, { vm.pickPatchImage(true) }, { vm.usePatchPartition(true) })
+        }
+        OptionGroup(stringResource(R.string.patch_vendor_boot), Icons.Rounded.BuildCircle) {
+            val supported = state.info["vendor_boot_supported"] == "1"
+            ToggleRow(stringResource(R.string.patch_vendor_boot), stringResource(if (supported) R.string.vendor_hint else R.string.vendor_unsupported), state.imageVendorBoot, !state.busy && supported, vm::setImageVendorBoot)
+            PatchImageSource(state.imageVendorLabel, !state.busy && supported, { vm.pickPatchImage(false) }, { vm.usePatchPartition(false) })
+        }
+        OptionGroup(stringResource(R.string.image_options_group), Icons.Rounded.SaveAlt) {
             ToggleRow(stringResource(R.string.preview_only), stringResource(R.string.preview_hint), state.preview, !state.busy, vm::setPreview)
             Button(onClick = vm::requestPatchPartitions, enabled = !state.busy && (state.imageFirstStage || state.imageVendorBoot), modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)) {
                 Text(stringResource(if (state.preview) R.string.generate_images else R.string.patch_title))
             }
         }
     }
+}
+
+@Composable
+private fun PatchImageSource(label: String?, enabled: Boolean, onImport: () -> Unit, onPartition: () -> Unit) {
+    StatusRow(stringResource(R.string.selected_source), label ?: stringResource(R.string.read_partition))
+    OutlinedButton(onClick = onImport, enabled = enabled, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+        Text(stringResource(R.string.import_image))
+    }
+    if (label != null) TextButton(onClick = onPartition, enabled = enabled) { Text(stringResource(R.string.read_partition)) }
 }
 
 @Composable
