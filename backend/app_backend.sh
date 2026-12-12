@@ -325,44 +325,32 @@ app_patch_input() (
   [ "$(dd if="$input" bs=8 count=1 2>/dev/null)" = "$magic" ] || die 'Invalid imported image header'
 )
 patch_partitions() (
+  [ "$#" -le 6 ] || die 'Imported images must use patch-images'
   first=$1 vendor=$2 target=${3:-$(slot)} preview=${4:-0}
-  init_input=${7:-} vendor_input=${8:-}
   case "$first:$vendor:$preview" in 1:0:0 | 0:1:0 | 1:1:0 | 1:0:1 | 0:1:1 | 1:1:1) ;; *) die 'Invalid patch options' ;; esac
   case "$target" in _a | _b) ;; *) die 'Invalid target slot' ;; esac
   if [ "$vendor" = 1 ]; then vendor_boot_supported || die 'vendor_boot patch is only available on OnePlus devices'; fi
   if [ "$preview" = 1 ]; then
     app_output_dir "${5:-}" "${6:-}"
   fi
-  if [ "$first" = 1 ] && [ -n "$init_input" ]; then app_patch_input "$init_input" "${6:-}" init_boot || die 'Imported init_boot validation failed'; fi
-  if [ "$vendor" = 1 ] && [ -n "$vendor_input" ]; then app_patch_input "$vendor_input" "${6:-}" vendor_boot || die 'Imported vendor_boot validation failed'; fi
   trace "Partition patches: target=$target, first-stage=$first, vendor_boot=$vendor, preview=$preview"
   cd "$WORK" || die 'Cannot enter image workspace'
   for name in init_boot vendor_boot; do
     case "$name:$first:$vendor" in init_boot:0:* | vendor_boot:*:0) continue ;; esac
     node=$BY/$name$target
     case "$name" in
-      init_boot) action=patch_first_stage input=$init_input feature='first-stage (init_boot)' ;;
-      vendor_boot) action=patch_vendor input=$vendor_input feature='oplus_secure_guard_new (vendor_boot)' ;;
+      init_boot) action=patch_first_stage feature='first-stage (init_boot)' ;;
+      vendor_boot) action=patch_vendor feature='oplus_secure_guard_new (vendor_boot)' ;;
     esac
-    before=
-    if [ "$preview" != 1 ] || [ -z "$input" ]; then
-      [ -b "$node" ] || die "Missing $name$target partition"
-      dd if="$node" of="$WORK/$name-original.img" bs=4M
-      before=$(hash_file "$node")
-      [ "$before" = "$(hash_file "$WORK/$name-original.img")" ] || die 'Partition changed during preparation'
-      save_original "$name$target.img" "$WORK/$name-original.img"
-    fi
-    if [ -n "$input" ]; then
-      source_hash=$(hash_file "$input")
-      cp "$input" "$WORK/$name.img"
-      [ "$source_hash" = "$(hash_file "$WORK/$name.img")" ] && [ "$source_hash" = "$(hash_file "$input")" ] || die 'Imported image changed during preparation'
-      trace "Patch source: $feature, imported=$input, sha256=$source_hash"
-    else
-      cp "$WORK/$name-original.img" "$WORK/$name.img"
-      trace "Patch source: $feature, partition=$node, sha256=$before"
-    fi
+    [ -b "$node" ] || die "Missing $name$target partition"
+    dd if="$node" of="$WORK/$name-original.img" bs=4M
+    before=$(hash_file "$node")
+    [ "$before" = "$(hash_file "$WORK/$name-original.img")" ] || die 'Partition changed during preparation'
+    save_original "$name$target.img" "$WORK/$name-original.img"
+    cp "$WORK/$name-original.img" "$WORK/$name.img"
+    trace "Patch source: $feature, partition=$node, sha256=$before"
     "$BINDIR/patch_tools" "$action" "$WORK/$name.img" "$WORK/$name-patched.img" || die "Cannot patch $feature"
-    if [ -n "$before" ]; then [ "$before" = "$(hash_file "$node")" ] || die 'Partition changed during patching'; fi
+    [ "$before" = "$(hash_file "$node")" ] || die 'Partition changed during patching'
     if [ "$preview" = 1 ]; then
       output=$output_dir/$name$target.img
       (set -C; cat "$WORK/$name-patched.img" >"$output") || die 'Cannot create image output without overwriting'
@@ -374,6 +362,36 @@ patch_partitions() (
       write_block "$WORK/$name-patched.img" "$node"
       printf 'Patched and verified: %s%s\n' "$name" "$target"
     fi
+  done
+)
+patch_images() (
+  [ "$#" = 6 ] || die 'Invalid imported image arguments'
+  first=$1 vendor=$2 init_input=$5 vendor_input=$6
+  case "$first:$vendor" in 1:0 | 0:1 | 1:1) ;; *) die 'Invalid imported image options' ;; esac
+  if [ "$vendor" = 1 ]; then vendor_boot_supported || die 'vendor_boot patch is only available on OnePlus devices'; fi
+  app_output_dir "$3" "$4"
+  if [ "$first" = 1 ]; then app_patch_input "$init_input" "$owner" init_boot || die 'Imported init_boot validation failed'; fi
+  if [ "$vendor" = 1 ]; then app_patch_input "$vendor_input" "$owner" vendor_boot || die 'Imported vendor_boot validation failed'; fi
+  trace "Imported image patches: first-stage=$first, vendor_boot=$vendor"
+  cd "$WORK" || die 'Cannot enter image workspace'
+  for name in init_boot vendor_boot; do
+    case "$name:$first:$vendor" in init_boot:0:* | vendor_boot:*:0) continue ;; esac
+    case "$name" in
+      init_boot) action=patch_first_stage input=$init_input feature='first-stage (init_boot)' ;;
+      vendor_boot) action=patch_vendor input=$vendor_input feature='oplus_secure_guard_new (vendor_boot)' ;;
+    esac
+    before=$(hash_file "$input")
+    cp "$input" "$WORK/$name.img"
+    [ "$before" = "$(hash_file "$WORK/$name.img")" ] && [ "$before" = "$(hash_file "$input")" ] || die 'Imported image changed during preparation'
+    trace "Patch source: $feature, imported=$input, sha256=$before"
+    "$BINDIR/patch_tools" "$action" "$WORK/$name.img" "$WORK/$name-patched.img" || die "Cannot patch $feature"
+    [ "$before" = "$(hash_file "$input")" ] || die 'Imported image changed during patching'
+    output=$output_dir/$name.img
+    (set -C; cat "$WORK/$name-patched.img" >"$output") || die 'Cannot create image output without overwriting'
+    [ "$(hash_file "$WORK/$name-patched.img")" = "$(hash_file "$output")" ] || die 'Generated image mismatch'
+    chmod 0600 "$output"
+    chown "$owner:$owner" "$output"
+    trace "Generated image: $name.img, sha256=$(hash_file "$output")"
   done
 )
 prepare_entry() {
@@ -532,7 +550,7 @@ if [ "${1:-}" = session ]; then
   if IFS= read -r action && [ "$action" = COMMIT ]; then COMMITTED=1; fi
   exit 0
 fi
-persist_check
+[ "${1:-}" = patch-images ] || persist_check
 acquire
 command=$1
 shift
@@ -579,6 +597,7 @@ case "$command" in
     ;;
   put) put "$1" "$2" ;;
   patch-partitions) patch_partitions "$@" ;;
+  patch-images) patch_images "$@" ;;
   *) die 'Unknown operation' ;;
 esac
 

@@ -248,7 +248,7 @@
     <string name="entry_install_hawi">Automatically read and patch current-slot UefiSecApp so it loads the BDS menu from qmcs.</string>
     <string name="install_patch_options">Additional patches (shared with OTA handling)</string>
     <string name="ota_patch_options">Additional patches for OTA handling</string>
-    <string name="image_patch_hint">first-stage modifies init_boot; oplus_secure_guard_new modifies vendor_boot. Import the corresponding stock or root-patched image for each feature, or read the selected slot. Write back to the partition or save images only.</string>
+    <string name="image_patch_hint">Read init_boot and vendor_boot from the selected A/B slot. Write patches back to their partitions or save the patched images only.</string>
     <string name="vendor_unsupported">OnePlus devices only: block oplus_secure_guard_new. This feature is disabled because the device was not identified as OnePlus.</string>
     <string name="image_export_failed">Image generation or export failed. See the full log.</string>
     <string name="backup_images">Back up images before patching</string>
@@ -264,4 +264,12 @@
     <string name="invalid_patch_image">Select a valid %1$s image. The file type or size is incorrect.</string>
     <string name="image_imported">Imported: %1$s</string>
     <string name="image_too_large">The image exceeds the allowed size.</string>
+    <string name="custom_images_title">Custom image patching</string>
+    <string name="custom_images_hint">Select saved init_boot or vendor_boot images. Stock and root-patched init_boot images are supported. Patched images are saved automatically to Download/GBLManager, keeping the original files unchanged.</string>
+    <string name="custom_images_missing">Select an image for each enabled patch.</string>
+    <string name="custom_images_confirm">Patch these selected images:\n%1$s\n\nSave the results automatically to Download/GBLManager, keeping the original files unchanged.</string>
+    <string name="no_image_selected">No image selected</string>
+    <string name="clear_selected_image">Remove selected image</string>
+    <string name="patch_and_save">Patch and save to Downloads</string>
+    <string name="stage_custom_images">Patch and save selected images</string>
 </resources>

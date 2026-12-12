@@ -248,7 +248,7 @@
     <string name="entry_install_hawi">自动读取并修补当前槽位自身的 UefiSecApp，使其加载 qmcs 中的 BDS 菜单。</string>
     <string name="install_patch_options">附加修补（与 OTA 后处理共用选择）</string>
     <string name="ota_patch_options">OTA 后处理的附加修补</string>
-    <string name="image_patch_hint">first-stage 修改 init_boot；oplus_secure_guard_new 修改 vendor_boot。每项可单独导入官方或 root 修补后的对应镜像，也可读取所选槽位分区。可写回分区或只保存镜像。</string>
+    <string name="image_patch_hint">读取所选 A/B 槽位的 init_boot、vendor_boot 进行修补，可写回对应分区或只保存修补后的镜像。</string>
     <string name="vendor_unsupported">仅限一加设备:屏蔽 oplus_secure_guard_new。当前设备未识别为一加，已禁用此功能。</string>
     <string name="image_export_failed">镜像生成或保存失败，请查看完整日志。</string>
     <string name="backup_images">备份修补前镜像</string>
@@ -264,4 +264,12 @@
     <string name="invalid_patch_image">请选择有效的 %1$s 镜像，文件类型或大小不正确。</string>
     <string name="image_imported">已导入：%1$s</string>
     <string name="image_too_large">镜像超过允许的大小。</string>
+    <string name="custom_images_title">自选镜像修补</string>
+    <string name="custom_images_hint">选择手机中保存的 init_boot、vendor_boot 镜像。支持官方和 root 修补后的 init_boot；修补结果自动保存到下载目录 Download/GBLManager，原文件保持不变。</string>
+    <string name="custom_images_missing">请为已启用的修补功能选择对应镜像。</string>
+    <string name="custom_images_confirm">修补以下自选镜像：\n%1$s\n\n结果自动保存到下载目录 Download/GBLManager，原文件保持不变。</string>
+    <string name="no_image_selected">尚未选择镜像</string>
+    <string name="clear_selected_image">移除所选镜像</string>
+    <string name="patch_and_save">修补并保存到下载目录</string>
+    <string name="stage_custom_images">修补自选镜像并保存</string>
 </resources>

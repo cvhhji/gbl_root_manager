@@ -54,8 +54,10 @@ data class UiState(
     val vendorBoot: Boolean = false,
     val imageFirstStage: Boolean = true,
     val imageVendorBoot: Boolean = false,
-    val imageInitLabel: String? = null,
-    val imageVendorLabel: String? = null,
+    val customFirstStage: Boolean = false,
+    val customVendorBoot: Boolean = false,
+    val customInitLabel: String? = null,
+    val customVendorLabel: String? = null,
     val backupImages: Boolean = false,
     val phase: Phase = Phase.LOADING,
     val message: String = "",
@@ -78,12 +80,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     @Volatile private var operationActive = false
     private var operationFailed = false
 
-    private suspend fun operate(block: suspend () -> Unit) {
+    private suspend fun operate(backupImages: Boolean = _ui.value.backupImages, block: suspend () -> Unit) {
         if (!operationGuard.compareAndSet(false, true)) return
         operationActive = true
         operationFailed = false
         update { copy(busy = true, error = false, stages = emptyList(), message = s(R.string.operation_starting)) }
-        val lock = try { device.beginOperation(_ui.value.backupImages) } catch (e: Exception) {
+        val lock = try { device.beginOperation(backupImages) } catch (e: Exception) {
             operationActive = false
             operationGuard.set(false)
             fail(e.message ?: s(R.string.payload_invalid))
@@ -149,8 +151,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private var sysUpdatePending = false
     private var startupJob: Job? = null
-    private var imageInitFile: File? = null
-    private var imageVendorFile: File? = null
+    private var customInitFile: File? = null
+    private var customVendorFile: File? = null
 
     private fun s(id: Int) = getApplication<Application>().getString(id)
     private fun s(id: Int, vararg args: Any) =
@@ -238,7 +240,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun refreshInfo() {
         val info = device.inspect()
         val vendorSupported = info["vendor_boot_supported"] == "1"
-        update { copy(info = info, vendorBoot = vendorBoot && vendorSupported, imageVendorBoot = imageVendorBoot && vendorSupported) }
+        update { copy(info = info, vendorBoot = vendorBoot && vendorSupported, imageVendorBoot = imageVendorBoot && vendorSupported,
+            customVendorBoot = customVendorBoot && vendorSupported) }
     }
 
     fun refresh() = viewModelScope.launch {
@@ -585,13 +588,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         return@launch
                     }
                     if (initImage) {
-                        imageInitFile?.delete()
-                        imageInitFile = f
-                        update { copy(imageFirstStage = true, imageInitLabel = label, error = false, message = s(R.string.image_imported, label)) }
+                        customInitFile?.delete()
+                        customInitFile = f
+                        update { copy(customFirstStage = true, customInitLabel = label, error = false, message = s(R.string.image_imported, label)) }
                     } else {
-                        imageVendorFile?.delete()
-                        imageVendorFile = f
-                        update { copy(imageVendorBoot = true, imageVendorLabel = label, error = false, message = s(R.string.image_imported, label)) }
+                        customVendorFile?.delete()
+                        customVendorFile = f
+                        update { copy(customVendorBoot = true, customVendorLabel = label, error = false, message = s(R.string.image_imported, label)) }
                     }
                 }
             }
@@ -910,21 +913,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun setVendorBoot(enabled: Boolean) = update { copy(vendorBoot = enabled && info["vendor_boot_supported"] == "1") }
     fun setImageFirstStage(enabled: Boolean) = update { copy(imageFirstStage = enabled) }
     fun setImageVendorBoot(enabled: Boolean) = update { copy(imageVendorBoot = enabled && info["vendor_boot_supported"] == "1") }
-    fun pickPatchImage(initImage: Boolean) {
+    fun setCustomFirstStage(enabled: Boolean) = update { copy(customFirstStage = enabled) }
+    fun setCustomVendorBoot(enabled: Boolean) = update { copy(customVendorBoot = enabled && info["vendor_boot_supported"] == "1") }
+    fun pickCustomImage(initImage: Boolean) {
         val state = _ui.value
         if (state.busy || state.phase != Phase.READY || (!initImage && state.info["vendor_boot_supported"] != "1")) return
         update { copy(requestFile = FileRequest(if (initImage) FileRequest.Kind.INIT_BOOT_IMAGE else FileRequest.Kind.VENDOR_BOOT_IMAGE, "*/*")) }
     }
-    fun usePatchPartition(initImage: Boolean) {
+    fun clearCustomImage(initImage: Boolean) {
         if (_ui.value.busy) return
         if (initImage) {
-            imageInitFile?.delete()
-            imageInitFile = null
-            update { copy(imageInitLabel = null) }
+            customInitFile?.delete()
+            customInitFile = null
+            update { copy(customInitLabel = null) }
         } else {
-            imageVendorFile?.delete()
-            imageVendorFile = null
-            update { copy(imageVendorLabel = null) }
+            customVendorFile?.delete()
+            customVendorFile = null
+            update { copy(customVendorLabel = null) }
         }
     }
     fun setBackupImages(enabled: Boolean) {
@@ -967,22 +972,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun requestPatchPartitions() {
         val current = _ui.value
         if (current.busy || current.phase != Phase.READY || (!current.imageFirstStage && !current.imageVendorBoot)) return
-        val initInput = imageInitFile?.takeIf { current.imageFirstStage }
-        val vendorInput = imageVendorFile?.takeIf { current.imageVendorBoot }
         val patches = listOfNotNull(
-            if (current.imageFirstStage) s(R.string.patch_first_stage) + ": " + (current.imageInitLabel ?: s(R.string.read_partition)) else null,
-            if (current.imageVendorBoot) s(R.string.patch_vendor_boot) + ": " + (current.imageVendorLabel ?: s(R.string.read_partition)) else null).joinToString("\n")
+            if (current.imageFirstStage) s(R.string.patch_first_stage) else null,
+            if (current.imageVendorBoot) s(R.string.patch_vendor_boot) else null).joinToString("\n")
         update { copy(prompt = Prompt(title = s(R.string.partition_tools), body = s(if (current.preview) R.string.preview_confirm else R.string.patch_target_confirm, Slot.label(targetSlot(current)), patches),
             confirm = s(R.string.btn_ok), dismiss = s(R.string.btn_cancel), onConfirm = {
                 operate {
                     val requests = listOfNotNull(
-                        if (current.imageFirstStage) Triple(true, R.string.stage_first, initInput) else null,
-                        if (current.imageVendorBoot) Triple(false, R.string.stage_vendor, vendorInput) else null)
+                        if (current.imageFirstStage) true to R.string.stage_first else null,
+                        if (current.imageVendorBoot) false to R.string.stage_vendor else null)
                     val messages = mutableListOf<String>()
-                    for ((initImage, title, input) in requests) {
+                    for ((initImage, title) in requests) {
                         val result = stage(s(title), { it.ok }) {
-                            device.patchPartitions(initImage, !initImage, targetSlot(current), current.preview,
-                                if (initImage) input else null, if (initImage) null else input).also {
+                            device.patchPartitions(initImage, !initImage, targetSlot(current), current.preview).also {
                             logStep(it)
                             log(it.message)
                             }
@@ -991,6 +993,32 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         messages += result.message
                     }
                     update { copy(message = messages.distinct().joinToString("\n")) }
+                }
+            })) }
+    }
+
+    fun requestPatchImages() {
+        val current = _ui.value
+        if (current.busy || current.phase != Phase.READY || (!current.customFirstStage && !current.customVendorBoot)) return
+        val initInput = customInitFile?.takeIf { current.customFirstStage }
+        val vendorInput = customVendorFile?.takeIf { current.customVendorBoot }
+        if ((current.customFirstStage && initInput?.isFile != true) || (current.customVendorBoot && vendorInput?.isFile != true)) {
+            update { copy(error = true, message = s(R.string.custom_images_missing)) }
+            return
+        }
+        val patches = listOfNotNull(
+            if (initInput != null) s(R.string.patch_first_stage) + ": " + current.customInitLabel else null,
+            if (vendorInput != null) s(R.string.patch_vendor_boot) + ": " + current.customVendorLabel else null).joinToString("\n")
+        update { copy(prompt = Prompt(title = s(R.string.custom_images_title), body = s(R.string.custom_images_confirm, patches),
+            confirm = s(R.string.patch_and_save), dismiss = s(R.string.btn_cancel), onConfirm = {
+                operate(backupImages = false) {
+                    val result = stage(s(R.string.stage_custom_images), { it.ok }) {
+                        device.patchImages(initInput, vendorInput).also {
+                            logStep(it)
+                            log(it.message)
+                        }
+                    }
+                    if (!result.ok) fail(result.message) else update { copy(message = result.message) }
                 }
             })) }
     }

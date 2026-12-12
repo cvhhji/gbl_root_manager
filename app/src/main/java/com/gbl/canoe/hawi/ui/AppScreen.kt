@@ -202,17 +202,21 @@ private fun ManagementScreen(state: UiState, vm: AppViewModel, modifier: Modifie
                 val sectionKey = "section-${state.platform}"
                 var section by rememberSaveable(sectionKey) { mutableStateOf(if (state.info["boot.efi"] == "1" && state.info["menu"] == "1") "manage" else "install") }
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("install" to R.string.nav_install, "manage" to R.string.maintenance_title, "images" to R.string.nav_images).forEach { (key, label) ->
-                            FilterChip(selected = section == key, onClick = { section = key }, modifier = Modifier.weight(1f),
-                                colors = optionChipColors(), enabled = !state.busy,
-                                label = { Text(stringResource(label), Modifier.fillMaxWidth(), textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis) })
+                    listOf("install" to R.string.nav_install, "manage" to R.string.maintenance_title,
+                        "images" to R.string.partition_tools, "custom-images" to R.string.custom_images_title).chunked(2).forEach { row ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            row.forEach { (key, label) ->
+                                FilterChip(selected = section == key, onClick = { section = key }, modifier = Modifier.weight(1f),
+                                    colors = optionChipColors(), enabled = !state.busy,
+                                    label = { Text(stringResource(label), Modifier.fillMaxWidth(), textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis) })
+                            }
                         }
                     }
                     ComponentsPanel(state)
                     when (section) {
                         "install" -> DeploymentPanel(state, vm)
                         "images" -> ImagePatchPanel(state, vm)
+                        "custom-images" -> CustomImagePatchPanel(state, vm)
                         else -> MaintenancePanel(state, vm)
                     }
                 }
@@ -285,16 +289,8 @@ private fun ImagePatchPanel(state: UiState, vm: AppViewModel) {
                 FilterChip(state.patchOther, { vm.setPatchOther(true) }, label = { Text(stringResource(R.string.other_slot, Slot.fromSuffix(state.info["slot"])?.other?.label ?: "—")) }, colors = optionChipColors(), enabled = !state.busy)
             }
         }
-        OptionGroup(stringResource(R.string.patch_first_stage), Icons.Rounded.BuildCircle) {
-            ToggleRow(stringResource(R.string.patch_first_stage), stringResource(R.string.first_stage_hint), state.imageFirstStage, !state.busy, vm::setImageFirstStage)
-            PatchImageSource(state.imageInitLabel, !state.busy, { vm.pickPatchImage(true) }, { vm.usePatchPartition(true) })
-        }
-        OptionGroup(stringResource(R.string.patch_vendor_boot), Icons.Rounded.BuildCircle) {
-            val supported = state.info["vendor_boot_supported"] == "1"
-            ToggleRow(stringResource(R.string.patch_vendor_boot), stringResource(if (supported) R.string.vendor_hint else R.string.vendor_unsupported), state.imageVendorBoot, !state.busy && supported, vm::setImageVendorBoot)
-            PatchImageSource(state.imageVendorLabel, !state.busy && supported, { vm.pickPatchImage(false) }, { vm.usePatchPartition(false) })
-        }
         OptionGroup(stringResource(R.string.image_options_group), Icons.Rounded.SaveAlt) {
+            PatchOptions(state, state.imageFirstStage, state.imageVendorBoot, vm::setImageFirstStage, vm::setImageVendorBoot)
             ToggleRow(stringResource(R.string.preview_only), stringResource(R.string.preview_hint), state.preview, !state.busy, vm::setPreview)
             Button(onClick = vm::requestPatchPartitions, enabled = !state.busy && (state.imageFirstStage || state.imageVendorBoot), modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)) {
                 Text(stringResource(if (state.preview) R.string.generate_images else R.string.patch_title))
@@ -304,12 +300,33 @@ private fun ImagePatchPanel(state: UiState, vm: AppViewModel) {
 }
 
 @Composable
-private fun PatchImageSource(label: String?, enabled: Boolean, onImport: () -> Unit, onPartition: () -> Unit) {
-    StatusRow(stringResource(R.string.selected_source), label ?: stringResource(R.string.read_partition))
+private fun CustomImagePatchPanel(state: UiState, vm: AppViewModel) {
+    Panel(stringResource(R.string.custom_images_title), Icons.Rounded.FileOpen) {
+        Text(stringResource(R.string.custom_images_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        OptionGroup(stringResource(R.string.patch_first_stage), Icons.Rounded.BuildCircle) {
+            ToggleRow(stringResource(R.string.patch_first_stage), stringResource(R.string.first_stage_hint), state.customFirstStage, !state.busy, vm::setCustomFirstStage)
+            CustomImageSource(state.customInitLabel, !state.busy, { vm.pickCustomImage(true) }, { vm.clearCustomImage(true) })
+        }
+        OptionGroup(stringResource(R.string.patch_vendor_boot), Icons.Rounded.BuildCircle) {
+            val supported = state.info["vendor_boot_supported"] == "1"
+            ToggleRow(stringResource(R.string.patch_vendor_boot), stringResource(if (supported) R.string.vendor_hint else R.string.vendor_unsupported), state.customVendorBoot, !state.busy && supported, vm::setCustomVendorBoot)
+            CustomImageSource(state.customVendorLabel, !state.busy && supported, { vm.pickCustomImage(false) }, { vm.clearCustomImage(false) })
+        }
+        val selected = state.customFirstStage || state.customVendorBoot
+        val inputsReady = (!state.customFirstStage || state.customInitLabel != null) && (!state.customVendorBoot || state.customVendorLabel != null)
+        Button(onClick = vm::requestPatchImages, enabled = !state.busy && selected && inputsReady, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)) {
+            Text(stringResource(R.string.patch_and_save))
+        }
+    }
+}
+
+@Composable
+private fun CustomImageSource(label: String?, enabled: Boolean, onImport: () -> Unit, onClear: () -> Unit) {
+    StatusRow(stringResource(R.string.selected_source), label ?: stringResource(R.string.no_image_selected))
     OutlinedButton(onClick = onImport, enabled = enabled, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
         Text(stringResource(R.string.import_image))
     }
-    if (label != null) TextButton(onClick = onPartition, enabled = enabled) { Text(stringResource(R.string.read_partition)) }
+    if (label != null) TextButton(onClick = onClear, enabled = enabled) { Text(stringResource(R.string.clear_selected_image)) }
 }
 
 @Composable

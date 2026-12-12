@@ -25,7 +25,7 @@
 
 1. 打开“管理”，确认平台、当前槽位和组件状态。
 2. 首次部署进入“安装”，读取本机加载器，按提示准备入口并安装。Canoe 内置匹配机型的旧 ABL；已有入口可用时跳过替换。
-3. 已有环境在“管理”中更新 BDS 和启动工具。只处理镜像时进入“镜像修补”，选择当前槽或另一槽，可直接修补，也可只生成文件。
+3. 已有环境在“管理”中更新 BDS 和启动工具。“启动镜像修补”读取当前槽或另一槽，可写回对应分区，也可只生成文件；“自选镜像修补”单独选择保存的镜像，修补后自动保存到下载目录。
 4. OTA 完成、重启前，在“OTA 后操作”中检查目标槽位，再选择所需附加修补。
 
 当前为 A 时另一槽显示 B，当前为 B 时显示 A。执行前的确认框会列出目标与处理内容。完整步骤见 [安装与管理](https://github.com/cvhhji/gbl_root_manager/wiki/Installation) 和 [OTA 更新](https://github.com/cvhhji/gbl_root_manager/wiki/OTA)。
@@ -36,7 +36,7 @@ first-stage 修补 Android 首次挂载阶段的校验，使修改过、受校�
 
 vendor_boot 修补用于处理 `oplus_secure_guard_new` 的加载，**仅限一加设备使用**。其他品牌不会显示可执行的修补入口，后端也会拒绝该操作。
 
-“只生成镜像”不会写回分区，结果保存到 `Download/GBLManager/{平台}/Patched/` 下的独立目录。具体说明见 [镜像修补与备份](https://github.com/cvhhji/gbl_root_manager/wiki/Images-and-Backups)。
+“启动镜像修补”的“只生成镜像”和“自选镜像修补”都会将结果保存到 `Download/GBLManager/{平台}/Patched/` 下的独立目录。自选镜像只处理导入文件，保留原文件。具体说明见 [镜像修补与备份](https://github.com/cvhhji/gbl_root_manager/wiki/Images-and-Backups)。
 
 ## 启动项、设置和日志
 

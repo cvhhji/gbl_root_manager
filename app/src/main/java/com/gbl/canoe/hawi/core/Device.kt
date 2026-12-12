@@ -408,13 +408,12 @@ class Device(private val shell: RootShell, private val nativeDir: File,
         Step(r.ok, if (r.ok) s(R.string.entry_done) else r.err, r.out + r.err)
     }
 
-    suspend fun patchPartitions(firstStage: Boolean, vendorBoot: Boolean, target: String, preview: Boolean = false,
-                                initInput: File? = null, vendorInput: File? = null): Step = withContext(Dispatchers.IO) {
+    suspend fun patchPartitions(firstStage: Boolean, vendorBoot: Boolean, target: String, preview: Boolean = false): Step = withContext(Dispatchers.IO) {
         val output = if (preview) File(context.filesDir, "patched-images-${java.util.UUID.randomUUID()}").apply {
             check(mkdir()) { s(R.string.image_export_failed) }
         } else null
         try {
-            val extra = " ${q(output?.absolutePath.orEmpty())} $appUid ${q(initInput?.absolutePath.orEmpty())} ${q(vendorInput?.absolutePath.orEmpty())}"
+            val extra = " ${q(output?.absolutePath.orEmpty())} $appUid"
             val r = shell.run("sh ${q("$runtimeDir/app_backend.sh")} patch-partitions ${if (firstStage) 1 else 0} ${if (vendorBoot) 1 else 0} ${q(target)} ${if (preview) 1 else 0}$extra")
             if (!r.ok) return@withContext Step(false, if ((r.out + r.err).contains("vendor_boot patch is only available on OnePlus devices")) s(R.string.vendor_unsupported) else r.err, r.out + r.err)
             if (output == null) return@withContext Step(true, s(R.string.patch_done), r.out + r.err)
@@ -425,6 +424,22 @@ class Device(private val shell: RootShell, private val nativeDir: File,
             Step(false, s(R.string.image_export_failed), e.message.orEmpty())
         } finally {
             output?.deleteRecursively()
+        }
+    }
+
+    suspend fun patchImages(initInput: File?, vendorInput: File?): Step = withContext(Dispatchers.IO) {
+        val output = File(context.filesDir, "patched-images-${java.util.UUID.randomUUID()}")
+        try {
+            check((initInput != null || vendorInput != null) && output.mkdir()) { s(R.string.image_export_failed) }
+            val r = shell.run("sh ${q("$runtimeDir/app_backend.sh")} patch-images ${if (initInput != null) 1 else 0} ${if (vendorInput != null) 1 else 0} ${q(output.absolutePath)} $appUid ${q(initInput?.absolutePath.orEmpty())} ${q(vendorInput?.absolutePath.orEmpty())}")
+            if (!r.ok) return@withContext Step(false, if ((r.out + r.err).contains("vendor_boot patch is only available on OnePlus devices")) s(R.string.vendor_unsupported) else r.err, r.out + r.err)
+            val images = listOfNotNull(if (initInput != null) File(output, "init_boot.img") else null, if (vendorInput != null) File(output, "vendor_boot.img") else null)
+            val destination = ImageExports(context).save(images, platform)
+            Step(true, s(R.string.preview_done, destination), r.out + r.err + "\n${s(R.string.preview_done, destination)}")
+        } catch (e: Exception) {
+            Step(false, s(R.string.image_export_failed), e.message.orEmpty())
+        } finally {
+            output.deleteRecursively()
         }
     }
     suspend fun inspect(): Map<String, String> = withContext(Dispatchers.IO) {
