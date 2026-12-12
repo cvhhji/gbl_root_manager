@@ -25,7 +25,7 @@ Install the APK from [Releases](https://github.com/cvhhji/gbl_root_manager/relea
 
 1. Open Manage and check the platform, current slot, and component status.
 2. For first deployment, open Install, read the device loader, and prepare the entry point. Canoe includes older ABL images matched by device product name; an already working entry is kept.
-3. Use maintenance to update BDS and boot tools. Boot image patching reads the current or other slot and can write patches back or generate files only. Custom image patching works with selected files and saves the results automatically to Downloads.
+3. Use maintenance to update BDS and boot tools. On the Images page, Boot image patching reads the current or other slot and can write patches back or generate files only. Custom image patching sits below it, accepts saved images, and saves the results automatically to Downloads.
 4. After an OTA and before rebooting, review the target under Post-OTA and select any optional patches needed.
 
 Slot A targets B, and B targets A. Confirmations show the actual target and operations. See [Installation](https://github.com/cvhhji/gbl_root_manager/wiki/Installation) and [OTA](https://github.com/cvhhji/gbl_root_manager/wiki/OTA).

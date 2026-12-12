@@ -265,11 +265,11 @@
     <string name="image_imported">已导入：%1$s</string>
     <string name="image_too_large">镜像超过允许的大小。</string>
     <string name="custom_images_title">自选镜像修补</string>
-    <string name="custom_images_hint">选择手机中保存的 init_boot、vendor_boot 镜像。支持官方和 root 修补后的 init_boot；修补结果自动保存到下载目录 Download/GBLManager，原文件保持不变。</string>
+    <string name="custom_images_hint">选择镜像，修补结果自动保存到下载目录。</string>
     <string name="custom_images_missing">请为已启用的修补功能选择对应镜像。</string>
     <string name="custom_images_confirm">修补以下自选镜像：\n%1$s\n\n结果自动保存到下载目录 Download/GBLManager，原文件保持不变。</string>
     <string name="no_image_selected">尚未选择镜像</string>
-    <string name="clear_selected_image">移除所选镜像</string>
+    <string name="clear_selected_image">移除</string>
     <string name="patch_and_save">修补并保存到下载目录</string>
     <string name="stage_custom_images">修补自选镜像并保存</string>
 </resources>

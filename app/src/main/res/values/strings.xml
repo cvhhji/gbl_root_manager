@@ -265,11 +265,11 @@
     <string name="image_imported">Imported: %1$s</string>
     <string name="image_too_large">The image exceeds the allowed size.</string>
     <string name="custom_images_title">Custom image patching</string>
-    <string name="custom_images_hint">Select saved init_boot or vendor_boot images. Stock and root-patched init_boot images are supported. Patched images are saved automatically to Download/GBLManager, keeping the original files unchanged.</string>
+    <string name="custom_images_hint">Select images. Patched files are saved to Downloads.</string>
     <string name="custom_images_missing">Select an image for each enabled patch.</string>
     <string name="custom_images_confirm">Patch these selected images:\n%1$s\n\nSave the results automatically to Download/GBLManager, keeping the original files unchanged.</string>
     <string name="no_image_selected">No image selected</string>
-    <string name="clear_selected_image">Remove selected image</string>
+    <string name="clear_selected_image">Remove</string>
     <string name="patch_and_save">Patch and save to Downloads</string>
     <string name="stage_custom_images">Patch and save selected images</string>
 </resources>

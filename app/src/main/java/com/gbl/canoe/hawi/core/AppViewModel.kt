@@ -913,8 +913,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun setVendorBoot(enabled: Boolean) = update { copy(vendorBoot = enabled && info["vendor_boot_supported"] == "1") }
     fun setImageFirstStage(enabled: Boolean) = update { copy(imageFirstStage = enabled) }
     fun setImageVendorBoot(enabled: Boolean) = update { copy(imageVendorBoot = enabled && info["vendor_boot_supported"] == "1") }
-    fun setCustomFirstStage(enabled: Boolean) = update { copy(customFirstStage = enabled) }
-    fun setCustomVendorBoot(enabled: Boolean) = update { copy(customVendorBoot = enabled && info["vendor_boot_supported"] == "1") }
     fun pickCustomImage(initImage: Boolean) {
         val state = _ui.value
         if (state.busy || state.phase != Phase.READY || (!initImage && state.info["vendor_boot_supported"] != "1")) return
@@ -925,11 +923,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (initImage) {
             customInitFile?.delete()
             customInitFile = null
-            update { copy(customInitLabel = null) }
+            update { copy(customFirstStage = false, customInitLabel = null) }
         } else {
             customVendorFile?.delete()
             customVendorFile = null
-            update { copy(customVendorLabel = null) }
+            update { copy(customVendorBoot = false, customVendorLabel = null) }
         }
     }
     fun setBackupImages(enabled: Boolean) {

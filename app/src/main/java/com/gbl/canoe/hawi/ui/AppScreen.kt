@@ -201,22 +201,23 @@ private fun ManagementScreen(state: UiState, vm: AppViewModel, modifier: Modifie
             item {
                 val sectionKey = "section-${state.platform}"
                 var section by rememberSaveable(sectionKey) { mutableStateOf(if (state.info["boot.efi"] == "1" && state.info["menu"] == "1") "manage" else "install") }
+                val sections = listOf("install" to R.string.nav_install, "manage" to R.string.maintenance_title, "images" to R.string.nav_images)
+                val activeSection = sections.firstOrNull { it.first == section }?.first ?: "images"
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    listOf("install" to R.string.nav_install, "manage" to R.string.maintenance_title,
-                        "images" to R.string.partition_tools, "custom-images" to R.string.custom_images_title).chunked(2).forEach { row ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            row.forEach { (key, label) ->
-                                FilterChip(selected = section == key, onClick = { section = key }, modifier = Modifier.weight(1f),
-                                    colors = optionChipColors(), enabled = !state.busy,
-                                    label = { Text(stringResource(label), Modifier.fillMaxWidth(), textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis) })
-                            }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        sections.forEach { (key, label) ->
+                            FilterChip(selected = activeSection == key, onClick = { section = key }, modifier = Modifier.weight(1f),
+                                colors = optionChipColors(), enabled = !state.busy,
+                                label = { Text(stringResource(label), Modifier.fillMaxWidth(), textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis) })
                         }
                     }
                     ComponentsPanel(state)
-                    when (section) {
+                    when (activeSection) {
                         "install" -> DeploymentPanel(state, vm)
-                        "images" -> ImagePatchPanel(state, vm)
-                        "custom-images" -> CustomImagePatchPanel(state, vm)
+                        "images" -> {
+                            ImagePatchPanel(state, vm)
+                            CustomImagePatchPanel(state, vm)
+                        }
                         else -> MaintenancePanel(state, vm)
                     }
                 }
@@ -304,12 +305,11 @@ private fun CustomImagePatchPanel(state: UiState, vm: AppViewModel) {
     Panel(stringResource(R.string.custom_images_title), Icons.Rounded.FileOpen) {
         Text(stringResource(R.string.custom_images_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         OptionGroup(stringResource(R.string.patch_first_stage), Icons.Rounded.BuildCircle) {
-            ToggleRow(stringResource(R.string.patch_first_stage), stringResource(R.string.first_stage_hint), state.customFirstStage, !state.busy, vm::setCustomFirstStage)
             CustomImageSource(state.customInitLabel, !state.busy, { vm.pickCustomImage(true) }, { vm.clearCustomImage(true) })
         }
         OptionGroup(stringResource(R.string.patch_vendor_boot), Icons.Rounded.BuildCircle) {
             val supported = state.info["vendor_boot_supported"] == "1"
-            ToggleRow(stringResource(R.string.patch_vendor_boot), stringResource(if (supported) R.string.vendor_hint else R.string.vendor_unsupported), state.customVendorBoot, !state.busy && supported, vm::setCustomVendorBoot)
+            if (!supported) Text(stringResource(R.string.vendor_unsupported), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             CustomImageSource(state.customVendorLabel, !state.busy && supported, { vm.pickCustomImage(false) }, { vm.clearCustomImage(false) })
         }
         val selected = state.customFirstStage || state.customVendorBoot
@@ -322,11 +322,14 @@ private fun CustomImagePatchPanel(state: UiState, vm: AppViewModel) {
 
 @Composable
 private fun CustomImageSource(label: String?, enabled: Boolean, onImport: () -> Unit, onClear: () -> Unit) {
-    StatusRow(stringResource(R.string.selected_source), label ?: stringResource(R.string.no_image_selected))
-    OutlinedButton(onClick = onImport, enabled = enabled, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-        Text(stringResource(R.string.import_image))
+    Text(label ?: stringResource(R.string.no_image_selected), style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        OutlinedButton(onClick = onImport, enabled = enabled, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+            Text(stringResource(R.string.import_image))
+        }
+        if (label != null) TextButton(onClick = onClear, enabled = enabled) { Text(stringResource(R.string.clear_selected_image)) }
     }
-    if (label != null) TextButton(onClick = onClear, enabled = enabled) { Text(stringResource(R.string.clear_selected_image)) }
 }
 
 @Composable
