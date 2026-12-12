@@ -236,4 +236,5 @@
     <string name="patch_and_save">修补并保存到下载目录</string>
     <string name="stage_custom_images">修补自选镜像并保存</string>
     <string name="deploy_err_model">无法确认此 ABL 属于当前机型，请使用仓库中匹配本机的镜像。</string>
+    <string name="app_language">语言</string>
 </resources>

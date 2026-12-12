@@ -40,7 +40,7 @@ Generate-only mode and custom image patching save results in separate directorie
 
 ## Settings and logs
 
-Manage menu entries on the Boot entries page and menu behavior in Settings. Existing `settings.fat` is retained. Operation logs can be viewed, copied, and exported.
+Manage menu entries on the Boot entries page. Settings includes appearance options and a saved Chinese / English language selection. Switching language changes the text while keeping the current page and options. Existing `settings.fat` is retained. Operation logs can be viewed, copied, and exported.
 
 Back up input images is **off by default**. When enabled, it saves the image as read, including any existing root changes, under `Download/GBLManager/{platform}/Backups/`. Components and temporary files use private app storage. The modules do not keep partition-image backups.
 

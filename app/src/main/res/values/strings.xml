@@ -236,4 +236,7 @@
     <string name="patch_and_save">Patch and save to Downloads</string>
     <string name="stage_custom_images">Patch and save selected images</string>
     <string name="deploy_err_model">The ABL could not be verified for this device model. Choose the matching repository image.</string>
+    <string name="app_language">Language</string>
+    <string name="language_zh" translatable="false">中文</string>
+    <string name="language_en" translatable="false">English</string>
 </resources>

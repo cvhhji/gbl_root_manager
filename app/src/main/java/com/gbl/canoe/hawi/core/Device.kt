@@ -17,15 +17,14 @@ class Device(private val shell: RootShell, private val nativeDir: File,
              private val appUid: Int = android.os.Process.myUid(),
              val platform: Platform, private val runtimeDir: String) {
 
-    private val res = context.resources
     private val MNT = File(context.filesDir, "runtime/config").absolutePath
     private val CONFIG_ENTRIES = "$MNT/CONFIG/ENTRIES.CFG"
     private val INIT_MARKER = "$MNT/CONFIG/INITIALIZED"
     private var originalOutput: File? = null
     private var originalsExported = false
 
-    private fun s(id: Int): String = res.getString(id)
-    private fun s(id: Int, vararg args: Any): String = res.getString(id, *args)
+    private fun s(id: Int): String = AppLanguage.context(context).getString(id)
+    private fun s(id: Int, vararg args: Any): String = AppLanguage.context(context).getString(id, *args)
 
     companion object {
         const val BY_NAME = "/dev/block/by-name"

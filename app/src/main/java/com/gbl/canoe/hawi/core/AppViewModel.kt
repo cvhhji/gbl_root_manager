@@ -48,6 +48,7 @@ data class UiState(
     val preview: Boolean = false,
     val appearance: String = "system",
     val accent: String = "blue",
+    val language: String = "en",
     val exportLog: Boolean = false,
     val error: Boolean = false,
     val firstStage: Boolean = true,
@@ -132,6 +133,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private val preferences = app.getSharedPreferences("appearance", 0)
     private val _ui = MutableStateFlow(UiState(
+        language = AppLanguage.current(app),
         appearance = preferences.getString("mode", "system") ?: "system",
         accent = preferences.getString("accent", "blue") ?: "blue",
         backupImages = preferences.getBoolean("backup_images", false)))
@@ -153,9 +155,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var customInitFile: File? = null
     private var customVendorFile: File? = null
 
-    private fun s(id: Int) = getApplication<Application>().getString(id)
+    private fun s(id: Int) = AppLanguage.context(getApplication(), _ui.value.language).getString(id)
     private fun s(id: Int, vararg args: Any) =
-        getApplication<Application>().getString(id, *args)
+        AppLanguage.context(getApplication(), _ui.value.language).getString(id, *args)
 
     private fun update(block: UiState.() -> UiState) {
         _ui.update { val next = it.block(); if (operationActive) next.copy(busy = true) else next }
@@ -264,6 +266,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (accent !in listOf("blue", "green", "violet", "amber")) return
         preferences.edit().putString("accent", accent).apply()
         update { copy(accent = accent) }
+    }
+
+    fun setLanguage(language: String) {
+        val state = _ui.value
+        if (language !in listOf("zh", "en") || language == state.language || state.busy || state.phase == Phase.LOADING) return
+        val app = getApplication<Application>()
+        val before = AppLanguage.context(app, state.language)
+        val after = AppLanguage.context(app, language)
+        val labels = listOf(R.string.checking, R.string.need_root, R.string.management_ready,
+            R.string.deploy_from_partition, R.string.deploy_bundled_label, R.string.deploy_repo_label)
+            .associate { before.getString(it) to after.getString(it) }
+        preferences.edit().putString("language", language).apply()
+        update { copy(language = language, message = labels[message] ?: message,
+            deploy = deploy?.let { it.copy(currentLabel = labels[it.currentLabel] ?: it.currentLabel,
+                vulnLabel = labels[it.vulnLabel] ?: it.vulnLabel) }) }
     }
 
     fun requestLogExport() = update { copy(exportLog = true) }

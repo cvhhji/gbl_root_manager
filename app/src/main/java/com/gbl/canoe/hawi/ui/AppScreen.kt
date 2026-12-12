@@ -423,6 +423,14 @@ private fun SettingsScreen(state: UiState, vm: AppViewModel, modifier: Modifier,
     val uriHandler = LocalUriHandler.current
     val platform = Platform.values().firstOrNull { it.repo == state.platform }
     LazyColumn(modifier, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        item { Panel(stringResource(R.string.app_language), Icons.Rounded.Translate) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("zh" to R.string.language_zh, "en" to R.string.language_en).forEach { (key, label) ->
+                    FilterChip(state.language == key, { vm.setLanguage(key) }, label = { Text(stringResource(label)) },
+                        enabled = !state.busy && state.phase != Phase.LOADING, colors = optionChipColors())
+                }
+            }
+        } }
         item { Panel(stringResource(R.string.appearance_title), Icons.Rounded.Palette) {
             OptionGroup(stringResource(R.string.appearance_mode_group)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
