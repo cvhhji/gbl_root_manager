@@ -3,6 +3,7 @@ set -eu
 umask 077
 ROOT=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
 export MODDIR=$ROOT MODPATH=$ROOT BINDIR=$ROOT/bin
+. "$BINDIR/device_check.sh" || exit 1
 BASE=$(CDPATH= cd -- "$ROOT/../../.." && pwd)
 PERSIST=/mnt/vendor/persist
 DEST=$PERSIST/efisp
@@ -16,12 +17,8 @@ trace() { printf '[%s][%s] %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$PLATFORM" "$*"
 hash_file() { sha256sum "$1" | awk '{print $1}'; }
 image_bytes() { if [ -b "$1" ]; then blockdev --getsize64 "$1"; else stat -c %s "$1"; fi; }
 slot() { case "$(getprop ro.boot.slot_suffix)" in _a) echo _a ;; _b) echo _b ;; *) die 'Cannot determine current slot' ;; esac; }
-vendor_boot_supported() {
-  for property in ro.product.manufacturer ro.product.brand ro.product.vendor.manufacturer ro.product.vendor.brand; do
-    case "$(getprop "$property" | tr '[:upper:]' '[:lower:]')" in oneplus) return 0 ;; esac
-  done
-  return 1
-}
+vendor_boot_supported() { gbl_vendor_boot_supported; }
+
 app_output_dir() {
   output_dir=$1 owner=$2
   case "$owner" in '' | *[!0-9]*) die 'Invalid output owner' ;; esac
@@ -49,13 +46,11 @@ save_original() (
   trace "Original image prepared: $name, sha256=$before"
 )
 platform_check() {
-  actual=$(getprop ro.soc.model | tr '[:lower:]' '[:upper:]')
-  actual=${actual%%-*}
-  [ -n "$actual" ] || actual=$(getprop ro.board.platform | tr '[:lower:]' '[:upper:]')
-  case "$actual" in SM8845 | SM8850 | CANOE) detected=canoe ;; SM8950 | SM8975 | HAWI) detected=hawi ;; *) die 'Unsupported chip platform' ;; esac
-  [ "$(cat "$ROOT/PLATFORM")" = "$detected" ] || die 'Component platform mismatch'
-  PLATFORM=$detected
+  PLATFORM=$(cat "$ROOT/PLATFORM")
+  case "$PLATFORM" in canoe | hawi) ;; *) die 'Component platform mismatch' ;; esac
+  gbl_platform "$PLATFORM" >/dev/null || die 'Unsupported chip platform or component platform mismatch'
 }
+
 persist_check() {
   awk -v point="$PERSIST" '$2 == point && $3 == "ext4" { found=1 } END { exit !found }' /proc/mounts || die 'persist is not mounted as ext4'
   [ ! -L "$DEST" ] || die 'Linked boot directory is unsupported'
@@ -445,29 +440,30 @@ update_components() {
   if [ ! -s "$DEST/BOOTENTRIES" ]; then put "$ROOT/efisp/BOOTENTRIES" "$DEST/BOOTENTRIES"; fi
   if [ ! -s "$DEST/tools/ENTRIES" ]; then put "$ROOT/efisp/tools/ENTRIES" "$DEST/tools/ENTRIES"; fi
 }
-components_match() {
-  if [ "$PLATFORM" = hawi ]; then
-    menu_mount
-    cmp -s "$ROOT/BDS.efi" /mnt/vendor/qmcs/EFI/Boot/bds.efi
-  else
-    size=$(stat -c %s "$ROOT/BDS.efi")
-    dd if="$BY/efisp" of="$WORK/bds.img" bs=4096 count=$(( (size + 4095) / 4096 )) 2>/dev/null
-    head -c "$size" "$WORK/bds.img" >"$WORK/prefix.img"
-    cmp -s "$ROOT/BDS.efi" "$WORK/prefix.img"
-  fi
-}
+
 install_loader() {
   [ -s "$1" ] && [ "$(dd if="$1" bs=2 count=1 2>/dev/null)" = MZ ] || die 'Invalid EFI image'
   if [ -f "$DEST/boot.efi" ] && ! cmp -s "$1" "$DEST/boot.efi"; then put "$DEST/boot.efi" "$DEST/boot_backup.efi"; fi
   put "$1" "$DEST/boot.efi"
 }
+check_abl() {
+  [ "$PLATFORM" = canoe ] || die 'ABL replacement is not applicable to Hawi'
+  . "$BINDIR/abl_repo.sh" || die 'Missing ABL repository helper'
+  product=$(abl_repo_match "$ROOT" "$1" 'https://raw.githubusercontent.com/cvhhji/gbl_root_canoe/main/ablrepo') || die 'ABL device model mismatch or unverified image'
+  patch_loader "$1" "$WORK/abl-probe.efi" 0 >"$WORK/probe.log" 2>&1
+  grep -q 'Warning: Failed to patch ABL GBL' "$WORK/probe.log" && die 'Image cannot load efisp'
+  trace "ABL model verified: product=$product, sha256=$(hash_file "$1")"
+}
 install_abl() {
   [ "$PLATFORM" = canoe ] || die 'ABL replacement is not applicable to Hawi'
   current=$(slot)
-  patch_loader "$1" "$WORK/abl-probe.efi" 0 >"$WORK/probe.log" 2>&1
-  grep -q 'Warning: Failed to patch ABL GBL' "$WORK/probe.log" && die 'Image cannot load efisp'
-  [ "$(stat -c %s "$1")" -le "$(blockdev --getsize64 "$BY/abl$current")" ] || die 'ABL exceeds partition size'
-  write_block "$1" "$BY/abl$current"
+  [ -f "$1" ] && [ ! -L "$1" ] || die 'Invalid ABL image'
+  original_hash=$(hash_file "$1")
+  cp "$1" "$WORK/abl-candidate.img"
+  [ "$original_hash" = "$(hash_file "$WORK/abl-candidate.img")" ] || die 'ABL changed during preparation'
+  check_abl "$WORK/abl-candidate.img"
+  [ "$original_hash" = "$(hash_file "$1")" ] || die 'ABL changed during preparation'
+  write_block "$WORK/abl-candidate.img" "$BY/abl$current"
 }
 fetch_abl() {
   [ "$PLATFORM" = canoe ] || die 'ABL replacement is not applicable to Hawi'
@@ -569,12 +565,11 @@ case "$command" in
   config-status) config_mounted ;;
   config-init) config_init ;;
   config-mount) config_mount ;;
-  config-unmount) config_unmount ;;
   patch-loader) patch_loader "$@" ;;
   prepare-entry) prepare_entry ;;
   update-components) update_components ;;
-  components-match) components_match ;;
   install-loader) install_loader "$1" ;;
+  check-abl) check_abl "$1" ;;
   install-abl) install_abl "$1" ;;
   fetch-abl) fetch_abl "$@" ;;
   ota-prepare) ota_prepare "$@" ;;

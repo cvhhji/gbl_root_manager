@@ -199,11 +199,6 @@ class Device(private val shell: RootShell, private val nativeDir: File,
         Step(r.ok, if (r.ok) s(R.string.msg_mounted_at, MNT) else r.err, r.out + r.err)
     }
 
-    suspend fun unmountContainer(): Unit = withContext(Dispatchers.IO) {
-        shell.run("sh ${q("$runtimeDir/app_backend.sh")} config-unmount")
-    }
-
-
     suspend fun readEntries(): List<String>? = withContext(Dispatchers.IO) {
         val r = shell.run("cat ${q(CONFIG_ENTRIES)} 2>/dev/null")
         if (!r.ok) null else r.out.lines().filter { it.isNotBlank() }
@@ -333,14 +328,16 @@ class Device(private val shell: RootShell, private val nativeDir: File,
 
 
 
-    suspend fun bdsMatches(bds: File): Boolean = withContext(Dispatchers.IO) {
-        val r = shell.run("sh ${q("$runtimeDir/app_backend.sh")} components-match")
-        r.ok
-    }
-
-
-    suspend fun probeGbl(abl: File): Step = withContext(Dispatchers.IO) {
+    suspend fun probeGbl(abl: File, verifyModel: Boolean = false): Step = withContext(Dispatchers.IO) {
         if (platform == Platform.HAWI) return@withContext Step(true, platform.repo)
+        if (verifyModel) {
+            val r = shell.run("sh ${q("$runtimeDir/app_backend.sh")} check-abl ${q(abl.absolutePath)}")
+            val detail = r.out + r.err
+            val message = if (r.ok) s(R.string.deploy_status_vuln)
+                else if (detail.contains("ABL device model mismatch")) s(R.string.deploy_err_model)
+                else s(R.string.deploy_status_no_vuln)
+            return@withContext Step(r.ok, message, detail)
+        }
         val result = patchAbl(abl)
         val vulnerable = result.file != null && !result.output.contains("Warning: Failed to patch ABL GBL")
         result.file?.delete()

@@ -3,8 +3,6 @@
 
     <string name="checking">Checking…</string>
     <string name="need_root">Grant this app root access in your root manager, then check access again.</string>
-    <string name="ready_initialized">Ready (initialized)</string>
-    <string name="busy_save">Saving…</string>
     <string name="busy_download">Looking up a matching older ABL…</string>
     <string name="busy_repo">No matching verified older ABL was found</string>
 
@@ -13,28 +11,14 @@
     <string name="confirm_pick">Confirmed, pick file</string>
 
     <string name="sys_efi_bds">BDS core</string>
-    <string name="sys_efi_entries">system boot entries</string>
     <string name="sys_efi_reboot">Reboot tools</string>
     <string name="sys_efi_bl">BL tools</string>
     <string name="sys_efi_arb">ARB tools</string>
     <string name="sys_update_title">System component update</string>
-    <string name="sys_update_msg">Outdated: %1$s. Update the BDS core, the additional EFIs and the system boot entries now?</string>
     <string name="sys_update_btn">Update</string>
-    <string name="sys_update_busy">Updating system components…</string>
     <string name="sys_update_done">System components updated</string>
-    <string name="msg_sys_efi_written">%1$s written to persist/efisp</string>
-    <string name="msg_sys_efi_present">%1$s already present</string>
-    <string name="err_sys_efi_asset">%1$s is missing from the app assets</string>
-    <string name="log_sys_update">system components outdated: %1$s</string>
-
-    <string name="deploy_title">Deployment</string>
-    <string name="deploy_settings_hint">Install or update the boot components for the detected platform. Existing configuration is kept.</string>
-    <string name="deploy_settings_entry">Re-deploy</string>
     <string name="deploy_section_current">ABL image from the current system</string>
     <string name="deploy_section_android_esp">Current system android_esp image</string>
-    <string name="deploy_pick_android_esp">Choose android_esp.img</string>
-    <string name="deploy_section_vuln">ABL with the efisp vulnerability</string>
-    <string name="deploy_pick_abl">Choose abl.elf/img</string>
     <string name="deploy_pick_patched">Choose patched boot.efi</string>
     <string name="deploy_from_partition">Read current partition</string>
     <string name="deploy_cloud">Get matching ABL</string>
@@ -47,8 +31,6 @@
     <string name="deploy_checking">Checking…</string>
     <string name="deploy_slot_vuln">Current slot ABL is vulnerable - no ABL flash needed</string>
     <string name="deploy_slot_clean">Current slot ABL has no efisp vulnerability - provide a vulnerable ABL</string>
-    <string name="deploy_vuln_disabled_hint">Disabled: the current slot ABL already carries the efisp vulnerability.</string>
-    <string name="deploy_partition_hint">The partition may contain an older ABL. Use the stock image for the running system when generating a new loader.</string>
     <string name="deploy_install">Install</string>
     <string name="deploy_busy">Deploying…</string>
     <string name="deploy_reboot_hint">Reboot the device to apply the deployment.</string>
@@ -59,9 +41,6 @@
     <string name="deploy_err_not_pe">Not a valid EFI image</string>
     <string name="deploy_err_patch">Failed to patch the loader</string>
     <string name="deploy_err_no_vuln">The selected ABL has no efisp vulnerability</string>
-    <string name="deploy_err_no_abl">Cannot locate the current slot loader partition</string>
-    <string name="log_deploy_auto">container not initialized; opening deployment</string>
-    <string name="log_container_kept">existing config container kept</string>
     <string name="logs_clear">Clear</string>
     <string name="logs_empty">No log entries</string>
 
@@ -93,13 +72,9 @@
 
     <string name="ota_title">Post-OTA operation</string>
     <string name="ota_run">Run post-OTA flash</string>
-    <string name="ota_busy">Running post-OTA flash…</string>
-    <string name="ota_btn">Post-OTA</string>
 
     <string name="err_container_not_aligned">Container size is not sector-aligned: %1$d</string>
     <string name="msg_container_formatted">Container formatted (%1$d MiB, FAT)</string>
-    <string name="msg_already_mounted">Already mounted</string>
-    <string name="err_mount_failed">Mount failed: %1$s</string>
     <string name="msg_mounted_at">Mounted at %1$s</string>
     <string name="msg_saved_sync">Saved &amp; synced</string>
     <string name="msg_marker_written">Init marker written</string>
@@ -111,28 +86,16 @@
     <string name="msg_boot_efi_written">boot.efi generated</string>
     <string name="err_no_slot">Cannot detect the current slot</string>
     <string name="msg_vuln_abl_flashed">Vulnerable ABL flashed to %1$s</string>
-    <string name="err_boot_efi_write">Failed to write boot.efi: %1$s</string>
-
-    <string name="log_asset_missing">warning: asset %1$s missing (run refresh_assets.sh)</string>
-    <string name="log_root_ok">root ok</string>
-    <string name="log_container_bytes">container = %1$d bytes</string>
-    <string name="log_container_corrupt">container corrupt: %1$s</string>
-    <string name="log_container_mounted">container mounted</string>
-    <string name="log_already_mounted">container already mounted</string>
-    <string name="log_marker_skip">init marker present; skipping first-run flow</string>
-    <string name="log_marker_unreadable">init marker present but ENTRIES.CFG unreadable</string>
     <string name="err_efisp_bounds">Cannot read the persist mount or menu configuration size</string>
     <string name="err_copy_failed">Copy %1$s failed: %2$s</string>
 
     <string name="settings">Settings</string>
     <string name="err_file_write">Cannot write %1$s</string>
-    <string name="btn_back">Back</string>
 
     <string name="log_title">Log</string>
     <string name="unsupported_platform">Unsupported chip platform</string>
     <string name="payload_invalid">Component verification failed</string>
     <string name="patch_title">Patch selected partitions</string>
-    <string name="patch_confirm">Patch the selected components in the current slot?</string>
     <string name="patch_first_stage">first-stage (init_boot)</string>
     <string name="patch_vendor_boot">oplus_secure_guard_new (vendor_boot)</string>
     <string name="patch_done">Patched and verified</string>
@@ -272,4 +235,5 @@
     <string name="clear_selected_image">Remove</string>
     <string name="patch_and_save">Patch and save to Downloads</string>
     <string name="stage_custom_images">Patch and save selected images</string>
+    <string name="deploy_err_model">The ABL could not be verified for this device model. Choose the matching repository image.</string>
 </resources>

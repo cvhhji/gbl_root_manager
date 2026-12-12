@@ -3,8 +3,6 @@
 
     <string name="checking">检查中…</string>
     <string name="need_root">请在 root 管理器中授予本应用权限，再点击重新检查。</string>
-    <string name="ready_initialized">就绪（已初始化）</string>
-    <string name="busy_save">保存中…</string>
     <string name="busy_download">正在获取匹配的旧版 ABL…</string>
     <string name="busy_repo">未找到匹配且校验通过的旧版 ABL</string>
 
@@ -13,28 +11,14 @@
     <string name="confirm_pick">我确认，选择文件</string>
 
     <string name="sys_efi_bds">BDS 核心</string>
-    <string name="sys_efi_entries">系统启动项</string>
     <string name="sys_efi_reboot">重启工具</string>
     <string name="sys_efi_bl">BL 工具</string>
     <string name="sys_efi_arb">ARB 工具</string>
     <string name="sys_update_title">系统组件更新</string>
-    <string name="sys_update_msg">以下组件与内置版本不一致：%1$s。现在更新 BDS 核心、附加 EFI 和系统启动项？</string>
     <string name="sys_update_btn">更新</string>
-    <string name="sys_update_busy">正在更新系统组件…</string>
     <string name="sys_update_done">系统组件已更新</string>
-    <string name="msg_sys_efi_written">%1$s 已写入 persist/efisp</string>
-    <string name="msg_sys_efi_present">%1$s 已存在</string>
-    <string name="err_sys_efi_asset">App 资源缺少 %1$s</string>
-    <string name="log_sys_update">系统组件待更新：%1$s</string>
-
-    <string name="deploy_title">部署</string>
-    <string name="deploy_settings_hint">根据识别的平台安装或更新启动组件，保留已有配置。</string>
-    <string name="deploy_settings_entry">重新部署</string>
     <string name="deploy_section_current">当前系统的 ABL 镜像</string>
     <string name="deploy_section_android_esp">当前系统的 android_esp 镜像</string>
-    <string name="deploy_pick_android_esp">选择 android_esp.img</string>
-    <string name="deploy_section_vuln">存在 efisp 漏洞的 ABL</string>
-    <string name="deploy_pick_abl">选择 abl.elf/img</string>
     <string name="deploy_pick_patched">选择已修补的 boot.efi</string>
     <string name="deploy_from_partition">读取当前分区</string>
     <string name="deploy_cloud">获取匹配 ABL</string>
@@ -47,8 +31,6 @@
     <string name="deploy_checking">检测中…</string>
     <string name="deploy_slot_vuln">当前槽 ABL 含 efisp 漏洞，无需刷写 ABL</string>
     <string name="deploy_slot_clean">当前槽 ABL 无 efisp 漏洞，请提供含漏洞 ABL</string>
-    <string name="deploy_vuln_disabled_hint">已禁用：当前槽 ABL 已含 efisp 漏洞。</string>
-    <string name="deploy_partition_hint">当前分区可能是降级后的 ABL，生成新加载器时请选择当前系统的官方镜像。</string>
     <string name="deploy_install">安装</string>
     <string name="deploy_busy">正在部署…</string>
     <string name="deploy_reboot_hint">请重启设备使部署生效。</string>
@@ -59,9 +41,6 @@
     <string name="deploy_err_not_pe">不是有效的 EFI 镜像</string>
     <string name="deploy_err_patch">加载器修补失败</string>
     <string name="deploy_err_no_vuln">所选 ABL 不含 efisp 漏洞</string>
-    <string name="deploy_err_no_abl">无法定位当前槽的加载器分区</string>
-    <string name="log_deploy_auto">容器未初始化，进入部署</string>
-    <string name="log_container_kept">已保留现有 config 容器</string>
     <string name="logs_clear">清空</string>
     <string name="logs_empty">暂无日志</string>
 
@@ -93,13 +72,9 @@
 
     <string name="ota_title">OTA 后操作</string>
     <string name="ota_run">执行 OTA 后刷写</string>
-    <string name="ota_busy">正在执行 OTA 后刷写…</string>
-    <string name="ota_btn">OTA 后操作</string>
 
     <string name="err_container_not_aligned">容器长度不是整扇区：%1$d</string>
     <string name="msg_container_formatted">容器已格式化（%1$d MiB，FAT）</string>
-    <string name="msg_already_mounted">已挂载</string>
-    <string name="err_mount_failed">挂载失败：%1$s</string>
     <string name="msg_mounted_at">已挂载到 %1$s</string>
     <string name="msg_saved_sync">已保存并 sync</string>
     <string name="msg_marker_written">已写入初始化标记</string>
@@ -111,28 +86,16 @@
     <string name="msg_boot_efi_written">boot.efi 已生成</string>
     <string name="err_no_slot">无法识别当前槽位</string>
     <string name="msg_vuln_abl_flashed">漏洞 ABL 已刷入 %1$s</string>
-    <string name="err_boot_efi_write">写入 boot.efi 失败：%1$s</string>
-
-    <string name="log_asset_missing">警告：assets 缺少 %1$s（运行 refresh_assets.sh 补齐）</string>
-    <string name="log_root_ok">root 可用</string>
-    <string name="log_container_bytes">容器 = %1$d 字节</string>
-    <string name="log_container_corrupt">容器损坏：%1$s</string>
-    <string name="log_container_mounted">容器已挂载</string>
-    <string name="log_already_mounted">容器已挂载，跳过</string>
-    <string name="log_marker_skip">检测到初始化标记，跳过首次启动流程</string>
-    <string name="log_marker_unreadable">初始化标记存在但 ENTRIES.CFG 不可读</string>
     <string name="err_efisp_bounds">无法读取 persist 挂载状态或菜单配置容量</string>
     <string name="err_copy_failed">复制 %1$s 失败：%2$s</string>
 
     <string name="settings">设置</string>
     <string name="err_file_write">无法写入 %1$s</string>
-    <string name="btn_back">返回</string>
 
     <string name="log_title">日志</string>
     <string name="unsupported_platform">不支持的芯片平台</string>
     <string name="payload_invalid">组件校验失败</string>
     <string name="patch_title">修补所选分区</string>
-    <string name="patch_confirm">修补当前槽位中选中的组件？</string>
     <string name="patch_first_stage">first-stage（init_boot）</string>
     <string name="patch_vendor_boot">oplus_secure_guard_new（vendor_boot）</string>
     <string name="patch_done">修补与读回校验完成</string>
@@ -272,4 +235,5 @@
     <string name="clear_selected_image">移除</string>
     <string name="patch_and_save">修补并保存到下载目录</string>
     <string name="stage_custom_images">修补自选镜像并保存</string>
+    <string name="deploy_err_model">无法确认此 ABL 属于当前机型，请使用仓库中匹配本机的镜像。</string>
 </resources>

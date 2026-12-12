@@ -1,6 +1,5 @@
 package com.gbl.canoe.hawi.root
 
-import java.io.File
 import java.util.concurrent.TimeUnit
 
 
@@ -119,9 +118,4 @@ class RootShell {
     }
 
     private fun q(s: String) = "'" + s.replace("'", "'\\''") + "'"
-
-
-    fun copyAsRoot(src: File, dst: String): Result =
-        run("mkdir -p ${q(dst.substringBeforeLast('/'))} && " +
-            "cp ${q(src.absolutePath)} ${q(dst)} && chmod 0755 ${q(dst)}")
 }

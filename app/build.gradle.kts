@@ -19,8 +19,8 @@ android {
         applicationId = "com.gbl.canoe.hawi"
         minSdk = 31
         targetSdk = 35
-        versionCode = 17
-        versionName = "1.0.17"
+        versionCode = 18
+        versionName = "1.0.18"
         ndk { abiFilters += listOf("arm64-v8a") }
     }
 
@@ -36,7 +36,9 @@ android {
         }
     }
     buildTypes { release {
-        isMinifyEnabled = false
+        isMinifyEnabled = true
+        isShrinkResources = true
+        proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
         signingConfig = signingConfigs.getByName("distribution")
     } }
 
@@ -58,7 +60,6 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.13.0")
 
     implementation("androidx.compose.ui:ui")
-    implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.11.0")

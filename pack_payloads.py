@@ -35,6 +35,8 @@ def combine(args):
                 raise ValueError('Payload source revision mismatch')
             files = manifest['files']
             names = [safe_name(item['path']) for item in files]
+            if 'bin/device_check.sh' not in names:
+                raise ValueError('Missing device checks')
             if len(names) != len(set(names)) or set(archive.namelist()) != set(names) | {'manifest.json'}:
                 raise ValueError('Unexpected or duplicate payload files')
             values = {}

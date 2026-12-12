@@ -149,7 +149,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var pendingDeletes: List<String> = emptyList()
     private var pendingRenames: List<Pair<String, String>> = emptyList()
 
-    private var sysUpdatePending = false
     private var startupJob: Job? = null
     private var customInitFile: File? = null
     private var customVendorFile: File? = null
@@ -232,7 +231,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 } else log(mount.message)
             }
             update { copy(phase = Phase.READY, message = s(R.string.management_ready)) }
-            openDeploy(false)
+            openDeploy()
 
         } catch (e: Exception) { fail(e.message ?: s(R.string.payload_invalid)) }
     }
@@ -313,70 +312,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return result.ok
     }
 
-    private fun showReady(lines: List<String>, message: String) {
-        update {
-            copy(phase = Phase.READY, busy = false, message = message,
-                 entries = BootEntry.fromLines(lines))
-        }
-
-    }
-
-    private suspend fun showReadyOrUpdate(lines: List<String>, message: String) {
-        showReady(lines, message)
-        val outdated = SystemEfi.values().filter { !systemEfiCurrent(it) }
-        val entriesOutdated = systemEntriesOutdated(lines)
-        if (outdated.isEmpty() && !entriesOutdated) return
-
-        val parts = outdated.map { s(it.labelRes) } +
-            (if (entriesOutdated) listOf(s(R.string.sys_efi_entries)) else emptyList())
-        val list = parts.joinToString(", ")
-        log(s(R.string.log_sys_update, list))
-        update {
-            copy(prompt = Prompt(
-                title = s(R.string.sys_update_title),
-                body = s(R.string.sys_update_msg, list),
-                confirm = s(R.string.sys_update_btn),
-                dismiss = s(R.string.btn_cancel),
-                onConfirm = { runSystemUpdate() },
-                onDismiss = { sysUpdatePending = true }))
-        }
-    }
-
-    private suspend fun systemEfiCurrent(efi: SystemEfi): Boolean =
-        systemEfiContentCurrent(efi)
-
-    private suspend fun systemEfiContentCurrent(efi: SystemEfi): Boolean {
-        val asset = File(nativeDir, efi.asset)
-        if (!asset.exists()) return false
-        return when (efi) {
-            SystemEfi.BDS -> device.bdsMatches(asset)
-            else -> {
-                val name = efi.destName ?: return false
-                val local = File(nativeDir, "sys_check.efi")
-                val got = device.readRootFile("${Device.EFISP_DIR}/$name", local)
-                    ?: return false
-                withContext(Dispatchers.IO) {
-                    try {
-                        asset.readBytes().contentEquals(local.readBytes())
-                    } catch (e: Exception) {
-                        false
-                    }
-                }
-            }
-        }
-    }
-
-    private suspend fun systemEntriesOutdated(lines: List<String>): Boolean {
-        val (d, p) = device.persistAddress() ?: return false
-        val address = "$d,$p"
-        for (t in SYSTEM_BOOT_ENTRIES) {
-            if (!systemTargetExists(t.target)) continue
-            val want = t.line(address)
-            if (lines.none { it.trim() == want }) return true
-        }
-        return false
-    }
-
     private suspend fun systemTargetExists(target: String): Boolean =
         when (target) {
             Device.BOOT_PATH -> device.bootEfiExists()
@@ -394,7 +329,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 logStep(initialized)
                 if (initialized.ok) syncSystemEntries() else initialized
             }) return
-        sysUpdatePending = false
         val lines = device.readEntries().orEmpty()
         update { copy(entries = BootEntry.fromLines(lines), message = s(R.string.sys_update_done)) }
     }
@@ -433,9 +367,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var deployCurrentIsEfi = false
     private var deployPrepared: File? = null
     private var deployVulnFile: File? = null
-    private var deployReturn: Screen = Screen.MAIN
 
-    fun openDeploy(fromSettings: Boolean) = viewModelScope.launch {
+    fun openDeploy() = viewModelScope.launch {
         if (_ui.value.busy) return@launch
         if (_ui.value.deploy != null) { update { copy(screen = Screen.MAIN) }; return@launch }
         update { copy(screen = Screen.MAIN, busy = true, deploy = DeployUi(), message = s(if (device.platform == Platform.HAWI) R.string.deploy_probing_hawi else R.string.deploy_probing)) }
@@ -509,13 +442,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun checkVulnAbl(f: File, label: String) {
         update { copy(busy = true, message = s(R.string.deploy_checking)) }
-        val probe = device.probeGbl(f)
+        val probe = device.probeGbl(f, verifyModel = true)
         logStep(probe)
         deployVulnFile = if (probe.ok) f else null
         update {
             copy(busy = false,
                 message = if (probe.ok) s(R.string.deploy_status_vuln)
-                          else s(R.string.deploy_status_no_vuln),
+                          else probe.message,
                 deploy = deploy?.copy(
                     vulnLabel = if (probe.ok) label else null,
                     vulnVerified = probe.ok))
@@ -703,7 +636,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (device.platform == Platform.HAWI && !step(R.string.stage_entry) { device.prepareEntry() }) return
         if (device.platform == Platform.CANOE && ui.slotVulnerable == false) {
             val candidate = deployVulnFile!!
-            val probe = device.probeGbl(candidate)
+            val probe = device.probeGbl(candidate, verifyModel = true)
             logStep(probe)
             if (!probe.ok) { deployFail(s(R.string.deploy_err_no_vuln)); return }
             if (!step(R.string.stage_abl) { device.flashVulnAbl(candidate) }) return
@@ -869,12 +802,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (!result.ok) { fail(result.message); return }
         if (!step(R.string.stage_config) { syncSystemEntries() }) return
-        sysUpdatePending = false
         val entries = BootEntry.fromLines(device.readEntries().orEmpty())
         update { copy(message = result.message, entries = entries) }
     }
 
-    fun openSettings() { if (!_ui.value.busy) update { copy(screen = Screen.SETTINGS) } }
     fun backToMain() = update { copy(screen = Screen.MAIN) }
     fun backToSettings() = update { copy(screen = Screen.SETTINGS) }
 
