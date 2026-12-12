@@ -10,7 +10,7 @@
 
 | | Canoe | Hawi |
 | --- | --- | --- |
-| SoC 标识 | `SM8845`、`SM8850` | `SM8950`、`SM8975` |
+| SoC 标识 | `SM8845`、`SM8850`、`SM8850P` | `SM8950`、`SM8975` |
 | 固件源码 | [gbl_root_canoe](https://github.com/cvhhji/gbl_root_canoe) | [gbl_root_hawi](https://github.com/cvhhji/gbl_root_hawi) |
 | Android 加载器来源 | `abl` | `android_esp` |
 | 入口处理 | 检查 ABL，必要时使用匹配机型的旧版 ABL | 修补本槽自身的 UefiSecApp |

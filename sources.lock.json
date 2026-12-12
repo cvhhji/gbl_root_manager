@@ -3,12 +3,12 @@
     {
       "platform": "canoe",
       "repository": "cvhhji/gbl_root_canoe",
-      "revision": "5052659e97b4afd7d59185cc7404c1bf7f6c5879"
+      "revision": "0fb8bd3cba0c6c3dc7a94898a4bce385c0b6cdea"
     },
     {
       "platform": "hawi",
       "repository": "cvhhji/gbl_root_hawi",
-      "revision": "b49c70996bd5e4d89c5b9eb8f2334e00518bd6b5"
+      "revision": "001e945113518145d704934bc5e56a5491c0319a"
     }
   ]
 }

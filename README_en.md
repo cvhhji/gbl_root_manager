@@ -10,7 +10,7 @@ The platform is detected when the app first opens and retained for that session.
 
 | | Canoe | Hawi |
 | --- | --- | --- |
-| SoC IDs | `SM8845`, `SM8850` | `SM8950`, `SM8975` |
+| SoC IDs | `SM8845`, `SM8850`, `SM8850P` | `SM8950`, `SM8975` |
 | Firmware source | [gbl_root_canoe](https://github.com/cvhhji/gbl_root_canoe) | [gbl_root_hawi](https://github.com/cvhhji/gbl_root_hawi) |
 | Loader source | `abl` | `android_esp` |
 | Entry point | Check ABL; use a model-matched older ABL when required | Patch the current slot's own UefiSecApp |
