@@ -446,13 +446,40 @@ install_loader() {
   if [ -f "$DEST/boot.efi" ] && ! cmp -s "$1" "$DEST/boot.efi"; then put "$DEST/boot.efi" "$DEST/boot_backup.efi"; fi
   put "$1" "$DEST/boot.efi"
 }
-check_abl() {
+check_abl() (
   [ "$PLATFORM" = canoe ] || die 'ABL replacement is not applicable to Hawi'
   . "$BINDIR/abl_repo.sh" || die 'Missing ABL repository helper'
   product=$(abl_repo_match "$ROOT" "$1" 'https://raw.githubusercontent.com/cvhhji/gbl_root_canoe/main/ablrepo') || die 'ABL device model mismatch or unverified image'
   patch_loader "$1" "$WORK/abl-probe.efi" 0 >"$WORK/probe.log" 2>&1
   grep -q 'Warning: Failed to patch ABL GBL' "$WORK/probe.log" && die 'Image cannot load efisp'
   trace "ABL model verified: product=$product, sha256=$(hash_file "$1")"
+)
+loader_has_entry() (
+  probe_dir=$(mktemp -d "$WORK/entry-probe.XXXXXX") || exit 1
+  "$BINDIR/extractfv" -o "$probe_dir/extract" "$1" >"$probe_dir/log" 2>&1 || exit 1
+  "$BINDIR/patch_abl" "$probe_dir/extract/LinuxLoader.efi" "$probe_dir/boot.efi" >>"$probe_dir/log" 2>&1 || exit 1
+  [ -s "$probe_dir/boot.efi" ] || exit 1
+  if grep -q 'Warning: Failed to patch ABL GBL' "$probe_dir/log"; then exit 2; fi
+)
+ota_abl_source() {
+  ota_abl=
+  if loader_has_entry "$input"; then return 0; else entry_status=$?; fi
+  [ "$entry_status" = 2 ] || die 'Cannot inspect target ABL'
+  current_hash=$(hash_file "$BY/abl$current")
+  dd if="$BY/abl$current" of="$WORK/current-abl.img" bs=4M
+  [ "$current_hash" = "$(hash_file "$WORK/current-abl.img")" ] &&
+    [ "$current_hash" = "$(hash_file "$BY/abl$current")" ] || die 'Current ABL changed during preparation'
+  if loader_has_entry "$WORK/current-abl.img"; then
+    ota_abl=$WORK/current-abl.img
+    trace 'OTA ABL source: verified current slot'
+    return 0
+  else entry_status=$?; fi
+  [ "$entry_status" = 2 ] || die 'Cannot inspect current ABL'
+  . "$BINDIR/abl_repo.sh" || die 'Missing ABL repository helper'
+  abl_repo_fetch "$ROOT" "$WORK/ota-abl.img" 'https://raw.githubusercontent.com/cvhhji/gbl_root_canoe/main/ablrepo' >/dev/null || die 'No matching verified ABL was found'
+  check_abl "$WORK/ota-abl.img"
+  ota_abl=$WORK/ota-abl.img
+  trace 'OTA ABL source: matching device image'
 }
 install_abl() {
   [ "$PLATFORM" = canoe ] || die 'ABL replacement is not applicable to Hawi'
@@ -510,6 +537,8 @@ ota_prepare() {
 ota_install() {
   ota_input
   [ "$input_hash" = "$2" ] || die 'OTA source changed; no files written'
+  if [ "$PLATFORM" = canoe ]; then ota_abl_source; fi
+  [ "$input_hash" = "$(hash_file "$input")" ] || die 'OTA source changed; no files written'
   install_loader "$1"
   update_components
   if [ "$PLATFORM" = hawi ]; then
@@ -517,12 +546,7 @@ ota_install() {
     "$BINDIR/hawi_ta" "$BY/uefisecapp$target" "$WORK/uefisecapp.img"
     write_block "$WORK/uefisecapp.img" "$BY/uefisecapp$target"
   else
-    "$BINDIR/extractfv" -o "$WORK/probe" "$input"
-    "$BINDIR/patch_abl" "$WORK/probe/LinuxLoader.efi" "$WORK/probe.efi" >"$WORK/probe.log" 2>&1
-    if grep -q 'Warning: Failed to patch ABL GBL' "$WORK/probe.log"; then
-      dd if="$BY/abl$current" of="$WORK/current-abl.img" bs=4M
-      write_block "$WORK/current-abl.img" "$BY/abl$target"
-    fi
+    if [ -n "$ota_abl" ]; then write_block "$ota_abl" "$BY/abl$target"; fi
   fi
   if [ "${3:-0}:${4:-0}" != 0:0 ]; then patch_partitions "${3:-0}" "${4:-0}" "$target"; fi
   if [ "$PLATFORM" = canoe ]; then

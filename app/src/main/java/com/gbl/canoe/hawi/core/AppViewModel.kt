@@ -382,7 +382,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private var deployCurrentFile: File? = null
     private var deployCurrentIsEfi = false
-    private var deployPrepared: File? = null
+    private var deployCurrentFromPartition = true
     private var deployVulnFile: File? = null
 
     fun openDeploy() = viewModelScope.launch {
@@ -395,7 +395,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val vulnerable = input?.let { device.probeGbl(it).also(::logStep).ok }
             update { copy(deploy = deploy?.copy(efispClean = clean, slotVulnerable = vulnerable)) }
             if (input != null) {
-                acceptCurrentAbl(input, s(R.string.deploy_from_partition))
+                acceptCurrentAbl(input, s(R.string.deploy_from_partition), true)
             }
             if (device.platform == Platform.CANOE && vulnerable == false) {
                 device.fetchRepoAbl(bundledOnly = true)?.let { checkVulnAbl(it, s(R.string.deploy_bundled_label)) }
@@ -429,7 +429,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun usePartitionCurrent() = viewModelScope.launch {
         val source = device.currentAblFile() ?: return@launch
-        acceptCurrentAbl(source, s(R.string.deploy_from_partition))
+        acceptCurrentAbl(source, s(R.string.deploy_from_partition), true)
     }
 
     fun downloadVulnAbl() = viewModelScope.launch {
@@ -443,7 +443,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         checkVulnAbl(f, s(R.string.deploy_repo_label))
     }
 
-    private suspend fun acceptCurrentAbl(f: File, label: String) {
+    private suspend fun acceptCurrentAbl(f: File, label: String, fromPartition: Boolean = false) {
         update { copy(busy = true, message = s(R.string.deploy_checking)) }
         val patched = device.patchAbl(f)
         logOutput(patched.output)
@@ -453,7 +453,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         deployCurrentFile = f
         deployCurrentIsEfi = false
-        deployPrepared = patched.file
+        deployCurrentFromPartition = fromPartition
+        patched.file.delete()
         update { copy(busy = false, deploy = deploy?.copy(currentLabel = label)) }
     }
 
@@ -488,7 +489,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         deployCurrentFile = f
         deployCurrentIsEfi = true
-        deployPrepared = null
+        deployCurrentFromPartition = false
         update { copy(deploy = deploy?.copy(currentLabel = label)) }
     }
 
@@ -604,20 +605,29 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun runDeploy() = operate { runDeployBody() }
 
     private suspend fun runDeployBody() {
-        val ui = _ui.value.deploy ?: return
-        val current = deployCurrentFile ?: run {
-            update { copy(message = s(R.string.deploy_need_current)) }
+        _ui.value.deploy ?: return
+        val partition = device.currentAblFile() ?: run {
+            fail(s(R.string.deploy_need_current))
             return
         }
-        if (ui.slotVulnerable == null) {
-            update { copy(message = s(if (device.platform == Platform.HAWI) R.string.deploy_probing_hawi else R.string.deploy_probing)) }
+        val current = if (deployCurrentFromPartition) partition else deployCurrentFile
+        if (current == null) {
+            fail(s(R.string.deploy_need_current))
             return
         }
-        if (ui.slotVulnerable == false &&
-            (deployVulnFile == null || ui.vulnVerified != true)) {
-            update { copy(message = s(R.string.deploy_need_vuln)) }
-            return
-        }
+        val clean = !device.efispHasMz()
+        val probe = device.probeGbl(partition)
+        logStep(probe)
+        val needsAbl = device.platform == Platform.CANOE && !probe.ok
+        update { copy(deploy = deploy?.copy(efispClean = clean, slotVulnerable = probe.ok, done = false)) }
+        val candidate = if (needsAbl) {
+            val file = deployVulnFile ?: device.fetchRepoAbl(bundledOnly = true) ?: device.fetchRepoAbl()
+            if (file == null) { fail(s(R.string.deploy_need_vuln)); return }
+            val verified = device.probeGbl(file, verifyModel = true)
+            logStep(verified)
+            if (!verified.ok) { fail(verified.message); return }
+            file
+        } else null
 
         update { copy(message = s(R.string.deploy_busy)) }
 
@@ -628,12 +638,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
 
         val bootEfi = if (deployCurrentIsEfi) current else {
-            val prepared = deployPrepared
-            if (prepared != null) prepared else {
-                val p = device.patchAbl(current)
-                logOutput(p.output)
-                p.file
-            }
+            val p = device.patchAbl(current)
+            logOutput(p.output)
+            p.file
         }
         if (bootEfi == null) { deployFail(s(R.string.deploy_err_patch)); return }
 
@@ -651,8 +658,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 if (initialized.ok) syncSystemEntries() else initialized
             }) return
         if (device.platform == Platform.HAWI && !step(R.string.stage_entry) { device.prepareEntry() }) return
-        if (device.platform == Platform.CANOE && ui.slotVulnerable == false) {
-            val candidate = deployVulnFile!!
+        if (candidate != null) {
             val probe = device.probeGbl(candidate, verifyModel = true)
             logStep(probe)
             if (!probe.ok) { deployFail(s(R.string.deploy_err_no_vuln)); return }
@@ -661,9 +667,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (operationFailed) return
         val lines = device.readEntries().orEmpty()
         update {
-            copy(phase = Phase.READY, busy = false, message = s(if (device.platform == Platform.CANOE && ui.efispClean) R.string.fresh_canoe_done else R.string.deploy_done),
+            copy(phase = Phase.READY, busy = false, message = s(if (device.platform == Platform.CANOE && clean) R.string.fresh_canoe_done else R.string.deploy_done),
                 entries = BootEntry.fromLines(lines),
-                deploy = deploy?.copy(done = true))
+                deploy = deploy?.copy(done = true, slotVulnerable = true))
         }
 
     }
