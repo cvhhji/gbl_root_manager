@@ -243,7 +243,7 @@ private fun ComponentsPanel(state: UiState) {
     val hawi = state.platform == "gbl_root_hawi"
     Panel(stringResource(R.string.installed_components), Icons.Rounded.Verified) {
         StatusRow("boot.efi", stringResource(if (state.info["boot.efi"] == "1") R.string.file_present else R.string.not_installed), state.info["boot.efi"] == "1")
-        StatusRow(stringResource(if (hawi) R.string.bds_location_hawi else R.string.bds_location_canoe), stringResource(if (state.info["menu"] == "1") R.string.file_present else R.string.not_installed), state.info["menu"] == "1")
+        StatusRow(stringResource(R.string.component_bds), stringResource(if (state.info["menu"] == "1") R.string.file_present else R.string.not_installed), state.info["menu"] == "1")
         StatusRow(stringResource(R.string.menu_config), stringResource(if (state.info["settings.fat"] == "1") R.string.file_present else R.string.not_installed), state.info["settings.fat"] == "1")
         if (hawi) StatusRow("UefiSecApp", stringResource(when (state.info["entry"]) {
             "bds" -> R.string.entry_state_bds

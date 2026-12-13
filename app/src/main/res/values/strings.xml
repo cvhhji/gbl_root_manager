@@ -197,6 +197,7 @@
     <string name="entry_state_legacy">Uses the legacy qmcs/EFI/Boot/BootMenu.efi entry</string>
     <string name="entry_state_none">Menu entry is not patched</string>
     <string name="entry_state_unknown">Entry state is unavailable</string>
+    <string name="component_bds">BDS</string>
     <string name="bds_location_canoe">BDS flashed to efisp partition</string>
     <string name="bds_location_hawi">BDS written to qmcs directory</string>
     <string name="components_hint">Update BDS and boot tools</string>
