@@ -80,6 +80,7 @@ jobs:
           umask 077
           printf '%s' "$SIGNING_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/manager-release.p12"
       - name: Build signed application
+        id: build
         env:
           SIGNING_STORE_FILE: ${{ runner.temp }}/manager-release.p12
           SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
@@ -89,7 +90,10 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon --console=plain
           mkdir -p dist
-          cp app/build/outputs/apk/release/app-release.apk dist/EFI-Manager-1.0.22.apk
+          version=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts)
+          test -n "$version"
+          echo "artifact=EFI-Manager-$version" >> "$GITHUB_OUTPUT"
+          cp app/build/outputs/apk/release/app-release.apk "dist/EFI-Manager-$version.apk"
           cp sources.lock.json dist/
           python3 - <<'PY'
           from pathlib import Path
@@ -99,9 +103,9 @@ jobs:
           Path('dist/build-provenance.json').write_text(json.dumps({'application': os.environ['GITHUB_SHA'], 'platforms': manifests}, indent=2) + '\n')
           PY
           cd dist
-          sha256sum EFI-Manager-1.0.22.apk > SHA256SUMS
+          sha256sum "EFI-Manager-$version.apk" > SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: EFI-Manager-1.0.22
+          name: ${{ steps.build.outputs.artifact }}
           path: dist/*
           if-no-files-found: error
